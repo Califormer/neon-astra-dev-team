@@ -8,11 +8,11 @@ import math
 import re
 from typing import Any
 
+from .adapters import for_event
+from .adapters.base import (
+    _COST_DECIMAL_PREC, _add_decimal_cost, _parse_cost_val, _parse_token_val, _to_decimal_cost,
+)
 from .util import SQLITE_MAX_INT, reject_json_constant
-
-_COST_DECIMAL_PREC = 64
-_COST_MIN_EXP = -36
-_COST_MAX_EXP = 18
 
 REVIEW_REJECT_RE = re.compile(
     r"""(?im)(?:^[#>\-\+\*\|\s]*(?:\d+[.)]\s*)?[^\w\r\n]{0,6}\s*|\b(?:(?:final|review|overall|gate)\s+)?(?:[a-z0-9_]*verdict|r[123]|round\s*[123]|final[\s_]+verdict|review[\s_]+verdict|gate[\s_]+status|status|result|decision|final[\s_]+decision|outcome|review|gate|audit)(?:\s*[\(\[][^\)\]\r\n]{1,40}[\)\]]|[\]\)\}])?(?:\s*(?:[:=\|—–\-]|->|=>|\bis\b)\s*|\s+)(?:[^\w\r\n]{0,6}\s*)?|[\[\(\{]\s*)(NOT[\s_]+(?:APPROVED?|PASS(?:ED)?|READY|LGTM|CONVERGED)|DO[\s_]+NOT[\s_]+(?:MERGE|APPROVE|SHIP)|CHANGES[\s_]+REQUESTED|REQUEST[\s_]+CHANGES|NO[\-\s_]GO|DISAPPROVED?|UNAPPROVED?|BLOCK(?:ED)?|REJECT(?:ED)?|FAIL(?:ED)?|NEEDS_ITERATION|NEEDS_REVISION|ESCALAT(?:E|ED))\b"""
@@ -65,78 +65,6 @@ def _classify_verdict_value(vkey: str, raw_val: str, acc: dict[str, Any], *, str
         acc["approve"] = acc.get("approve") or f"JSON {vkey}={v_clean}"
     elif strict:
         acc["malformed_verdict"] = acc.get("malformed_verdict") or f"unrecognized JSON verdict field {vkey}={v_clean}"
-
-
-def _parse_token_val(v: Any) -> int | None:
-    if v is None:
-        return None
-    if isinstance(v, bool):
-        raise ValueError("boolean token count is invalid")
-    if isinstance(v, int):
-        if v < 0:
-            raise ValueError(f"negative token count: {v}")
-        return v
-    if isinstance(v, decimal.Decimal):
-        if not v.is_finite() or v < 0:
-            raise ValueError(f"invalid decimal token count: {v}")
-        if v == 0:
-            return 0
-        adj = v.adjusted()
-        if adj < 0:
-            raise ValueError(f"non-integral token count: {v}")
-        if adj > 18:
-            return SQLITE_MAX_INT + 1
-        if v != v.to_integral_value():
-            raise ValueError(f"non-integral token count: {v}")
-        return int(v)
-    if isinstance(v, float):
-        if not math.isfinite(v) or v < 0 or not v.is_integer():
-            raise ValueError(f"invalid float token count: {v}")
-        return int(v)
-    raise ValueError(f"unsupported token count type: {type(v).__name__}")
-
-
-def _to_decimal_cost(v: Any) -> decimal.Decimal:
-    if isinstance(v, bool) or not isinstance(v, (int, float, decimal.Decimal, str)):
-        raise ValueError(f"unsupported cost_usd type: {type(v).__name__}")
-    try:
-        with decimal.localcontext() as ctx:
-            ctx.prec = _COST_DECIMAL_PREC
-            dv = v if isinstance(v, decimal.Decimal) else decimal.Decimal(str(v))
-    except (decimal.InvalidOperation, ValueError) as exc:
-        raise ValueError(f"invalid cost_usd value: {v}") from exc
-    if not dv.is_finite() or dv < 0:
-        raise ValueError(f"invalid cost_usd value: {v}")
-    if dv != 0:
-        adj = dv.adjusted()
-        if adj < _COST_MIN_EXP or adj > _COST_MAX_EXP:
-            raise ValueError(f"unsupported cost_usd exponent: {v}")
-    try:
-        fv = float(dv)
-    except OverflowError as exc:
-        raise ValueError(f"overflow cost_usd value: {v}") from exc
-    if not math.isfinite(fv):
-        raise ValueError(f"overflow cost_usd value: {v}")
-    return dv
-
-
-def _add_decimal_cost(a: Any, b: Any) -> decimal.Decimal:
-    da = _to_decimal_cost(a)
-    db = _to_decimal_cost(b)
-    with decimal.localcontext() as ctx:
-        ctx.prec = _COST_DECIMAL_PREC
-        res = da + db
-    if not res.is_finite() or not math.isfinite(float(res)):
-        raise OverflowError("non-finite")
-    return res
-
-
-def _parse_cost_val(v: Any) -> decimal.Decimal | None:
-    if v is None:
-        return None
-    if isinstance(v, bool) or not isinstance(v, (int, float, decimal.Decimal)):
-        raise ValueError(f"unsupported cost_usd type: {type(v).__name__}")
-    return _to_decimal_cost(v)
 
 
 _REVIEW_HEADING_RE = re.compile(
@@ -192,7 +120,7 @@ def _accumulate_tokens(acc: dict[str, Any], delta: int) -> None:
 
 
 def _merge_rejections(dst: dict[str, Any], src: dict[str, Any]) -> None:
-    # A failed Codex turn invalidates approval but is distinct from a reviewer's veto.
+    # A failed provider turn invalidates approval but is distinct from a reviewer's veto.
     for key in ("reject", "turn_error"):
         if src.get(key) and not dst.get(key):
             dst[key] = src[key]
@@ -225,12 +153,11 @@ class _ObjectParser:
         self.parse_usage = parse_usage
         self.depth = depth
         self.nested_texts: list[str] = []
+        self.event = None
         self.txn: dict[str, Any] = {"tokens": 0, "token_overflow": False, "cost_usd": decimal.Decimal(0), "reject": None, "approve": None, "malformed_verdict": None}
         self.node_usage: dict[int, tuple[int, decimal.Decimal]] = {}
         self.node_approve: dict[int, str] = {}
         self.node_nested_texts: dict[int, list[str]] = {}
-        self.codex_agent_texts: list[str] = []
-        self.node_codex_agent_texts: dict[int, list[str]] = {}
 
     def _collect_child_usage(self, val: Any) -> tuple[int, decimal.Decimal]:
         if isinstance(val, dict):
@@ -247,31 +174,27 @@ class _ObjectParser:
 
     def _pairs_hook(self, pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         parse_usage, _depth = self.parse_usage, self.depth
-        if parse_usage:
-            t_vals: list[int] = []
-            inp_vals: list[int] = []
-            out_vals: list[int] = []
-            c_vals: list[decimal.Decimal] = []
-            usage_children: list[tuple[str, int, decimal.Decimal]] = []
-        item_type = None
-        for k, v in pairs:
-            if k == "type" and isinstance(v, str):
-                item_type = v
-        is_codex_non_verdict_item = item_type in ("reasoning", "command_execution", "file_change", "mcp_tool_call", "web_search")
-        is_codex_agent_item = item_type == "agent_message"
-        if isinstance(item_type, str) and (
-            item_type in ("turn.failed", "turn.aborted", "turn.cancelled", "error")
-            or item_type.endswith((".failed", ".aborted", ".cancelled", ".error"))
-        ):
-            self.txn["turn_error"] = self.txn.get("turn_error") or f"Codex stream error event {item_type}"
-        saw_agent_text = False
+        res = dict(pairs)
+        if len(res) != len(pairs):
+            seen = set()
+            for key, _ in pairs:
+                if key in seen and key in ("type", "item", "text", "role", "stream"):
+                    self.txn["malformed_verdict"] = f"duplicate event field {key}"
+                seen.add(key)
+        adapter = for_event(res)
+        self.event = event = adapter.decode_event(res)
+        if event.error:
+            self.txn["turn_error"] = self.txn.get("turn_error") or event.error
+        if _depth < 3 and isinstance(event.subordinate_text, str):
+            self.nested_texts.append(event.subordinate_text)
+        diagnostic = event.diagnostic or event.assistant_text is not None
+        usage_children = []
         local_approve: str | None = None
         local_nested_texts: list[str] = []
-        local_codex_agent_texts: list[str] = []
         for k, v in pairs:
             kl = k.lower()
             is_strict_verdict = kl in _STRICT_VERDICT_KEYS
-            if (is_strict_verdict or kl in _VERDICT_KEYS) and not is_codex_non_verdict_item:
+            if (is_strict_verdict or kl in _VERDICT_KEYS) and not diagnostic:
                 if isinstance(v, str):
                     local_acc: dict[str, Any] = {"reject": None, "approve": None, "malformed_verdict": None}
                     _classify_verdict_value(k, v, local_acc, strict=is_strict_verdict)
@@ -283,60 +206,34 @@ class _ObjectParser:
                         local_approve = local_acc["approve"]
                 elif is_strict_verdict or not isinstance(v, dict):
                     self.txn["malformed_verdict"] = self.txn.get("malformed_verdict") or f"non-string JSON verdict field {k}={type(v).__name__}"
-            if isinstance(v, dict) and kl in _APPROVE_ENVELOPE_KEYS and not is_codex_non_verdict_item:
+            if isinstance(v, dict) and kl in _APPROVE_ENVELOPE_KEYS and not diagnostic:
                 child_app = self.node_approve.get(id(v))
                 if child_app and not local_approve:
                     local_approve = child_app
                 child_nt = self.node_nested_texts.get(id(v))
                 if child_nt:
                     local_nested_texts.extend(child_nt)
-                child_cat = self.node_codex_agent_texts.get(id(v))
-                if child_cat:
-                    local_codex_agent_texts.extend(child_cat)
-            if _depth < 3 and is_codex_agent_item and kl == "text" and isinstance(v, str):
-                self.codex_agent_texts.append(v)
-                local_codex_agent_texts.append(v)
-                saw_agent_text = True
-            elif _depth < 3 and kl in ("text", "content", "message", "item") and isinstance(v, str) and v.strip():
-                if not is_codex_non_verdict_item:
+            if _depth < 3 and kl in ("text", "content", "message", "item") and isinstance(v, str) and v.strip():
+                if not diagnostic:
                     self.nested_texts.append(v)
                     local_nested_texts.append(v)
             if parse_usage:
-                if k in ("tokens", "total_tokens"):
-                    tv = _parse_token_val(v)
-                    if tv is not None and tv > 0:
-                        t_vals.append(tv)
-                elif k == "input_tokens":
-                    tv = _parse_token_val(v)
-                    if tv is not None and tv > 0:
-                        inp_vals.append(tv)
-                elif k == "output_tokens":
-                    tv = _parse_token_val(v)
-                    if tv is not None and tv > 0:
-                        out_vals.append(tv)
-                elif k == "cost_usd":
-                    cv = _parse_cost_val(v)
-                    if cv is not None and cv > 0:
-                        c_vals.append(cv)
                 ct, cc = self._collect_child_usage(v)
                 if ct > 0 or cc > 0:
                     usage_children.append((kl, ct, cc))
-        if _depth < 3 and is_codex_agent_item and not saw_agent_text:
-            self.codex_agent_texts.append("")
-            local_codex_agent_texts.append("")
-        res = dict(pairs)
         if local_approve:
             self.node_approve[id(res)] = local_approve
         if local_nested_texts:
             self.node_nested_texts[id(res)] = local_nested_texts
-        if local_codex_agent_texts:
-            self.node_codex_agent_texts[id(res)] = local_codex_agent_texts
         if parse_usage:
-            self.node_usage[id(res)] = _combine_usage(usage_children, inp_vals, out_vals, t_vals, c_vals)
+            direct = adapter.usage_fields(pairs)
+            self.node_usage[id(res)] = _combine_usage(usage_children, direct.tokens, direct.cost_usd)
+            if direct.duration_ms is not None:
+                self.txn["provider_duration_ms"] = direct.duration_ms
         return res
 
 
-def _combine_usage(usage_children, inp_vals, out_vals, t_vals, c_vals):
+def _combine_usage(usage_children, direct_t, direct_c):
     child_t = 0
     child_c = decimal.Decimal(0)
     suppressed_idx: set[int] = set()
@@ -390,11 +287,7 @@ def _combine_usage(usage_children, inp_vals, out_vals, t_vals, c_vals):
             ti, ci = merged_vals[i]
         child_t += ti
         child_c = _add_decimal_cost(child_c, ci)
-    comp_total = max(inp_vals, default=0) + max(out_vals, default=0)
-    explicit_total = max(t_vals, default=0)
-    direct_t = max(explicit_total, comp_total)
     eff_t = max(direct_t, child_t) if (direct_t > 0 and child_t > 0) else (direct_t + child_t)
-    direct_c = max(c_vals, default=decimal.Decimal(0))
     eff_c = max(direct_c, child_c) if (direct_c > 0 and child_c > 0) else _add_decimal_cost(direct_c, child_c)
     if not math.isfinite(float(eff_c)):
         raise ValueError("cost_usd overflow (non-finite sum)")
@@ -425,12 +318,14 @@ def _parse_json_object(candidate: str, acc: dict[str, Any], *, parse_usage: bool
         if top_c > 0:
             txn["cost_usd"] = top_c
     _merge_acc(acc, txn)
+    if "provider_duration_ms" in txn:
+        acc["provider_duration_ms"] = txn["provider_duration_ms"]
     envelope_nested = parser.node_nested_texts.get(id(obj), [])
     envelope_ids = {id(s) for s in envelope_nested}
     for sub in envelope_nested:
         _inspect_text_stream(sub, acc, parse_usage=False, _depth=_depth + 1)
     for sub in parser.nested_texts:
-        if id(sub) in envelope_ids:
+        if id(sub) in envelope_ids or sub is parser.event.assistant_text:
             continue
         sub_acc: dict[str, Any] = {"reject": None, "approve": None, "parse_error": None, "malformed_verdict": None}
         _inspect_text_stream(sub, sub_acc, parse_usage=False, _depth=_depth + 1)
@@ -439,28 +334,14 @@ def _parse_json_object(candidate: str, acc: dict[str, Any], *, parse_usage: bool
             acc["parse_error"] = sub_acc["parse_error"]
         if sub_acc.get("malformed_verdict") and not acc.get("malformed_verdict"):
             acc["malformed_verdict"] = sub_acc["malformed_verdict"]
-    envelope_agent_texts = parser.node_codex_agent_texts.get(id(obj), [])
-    envelope_agent_ids = {id(s) for s in envelope_agent_texts}
-    for agent_txt in envelope_agent_texts:
+    event = parser.event
+    if _depth == 0 and event.assistant_stream:
         acc["saw_agent_message"] = True
-        msg_acc: dict[str, Any] = {"reject": None, "approve": None, "parse_error": None, "malformed_verdict": None}
-        _inspect_text_stream(agent_txt, msg_acc, parse_usage=False, _depth=_depth + 1)
-        _merge_rejections(acc, msg_acc)
-        if msg_acc.get("parse_error") and not acc.get("parse_error"):
-            acc["parse_error"] = msg_acc["parse_error"]
-        if msg_acc.get("malformed_verdict") and not acc.get("malformed_verdict"):
-            acc["malformed_verdict"] = msg_acc["malformed_verdict"]
-        acc["last_agent_message_approve"] = msg_acc.get("approve")
-    for agent_txt in parser.codex_agent_texts:
-        if id(agent_txt) in envelope_agent_ids:
-            continue
-        sub_acc2: dict[str, Any] = {"reject": None, "approve": None, "parse_error": None, "malformed_verdict": None}
-        _inspect_text_stream(agent_txt, sub_acc2, parse_usage=False, _depth=_depth + 1)
-        _merge_rejections(acc, sub_acc2)
-        if sub_acc2.get("parse_error") and not acc.get("parse_error"):
-            acc["parse_error"] = sub_acc2["parse_error"]
-        if sub_acc2.get("malformed_verdict") and not acc.get("malformed_verdict"):
-            acc["malformed_verdict"] = sub_acc2["malformed_verdict"]
+        if event.assistant_text is not None:
+            msg_acc = {}
+            _inspect_text_stream(event.assistant_text, msg_acc, parse_usage=False, _depth=1)
+            acc["last_agent_message_approve"] = msg_acc.pop("approve", None)
+            _merge_acc(acc, msg_acc)
     return True
 
 
@@ -474,6 +355,7 @@ class _StreamJsonScanner:
         self.parse_usage = parse_usage
         self._depth = _depth
         self._failed_queue = _failed_queue
+        self._prefixed = False
         self._buf: list[str] = []
         self._buf_len = 0
         self._depth_braces = 0
@@ -531,6 +413,7 @@ class _StreamJsonScanner:
                 if brace == -1:
                     _scan_plain_text_line(line[pos:], self.acc)
                     return
+                self._prefixed = bool(line[pos:brace].strip())
                 if brace > pos:
                     _scan_plain_text_line(line[pos:brace], self.acc)
                 pos = brace
@@ -563,7 +446,11 @@ class _StreamJsonScanner:
                 return
             if self._depth_braces == 0:
                 candidate = self._reset_buf()
-                ok = _parse_json_object(candidate, self.acc, parse_usage=self.parse_usage, _depth=self._depth)
+                target = {} if self._prefixed else self.acc
+                ok = _parse_json_object(candidate, target, parse_usage=self.parse_usage, _depth=self._depth)
+                if self._prefixed:
+                    target.pop("approve", None)
+                    _merge_acc(self.acc, target)
                 if not ok:
                     if "\n" in candidate:
                         if self._failed_queue is not None:
@@ -594,7 +481,7 @@ def _inspect_text_stream(text: str, acc: dict[str, Any], *, parse_usage: bool = 
 
 
 def _extract_usage(stdout: str) -> tuple[int, float]:
-    """Parse token/cost usage from worker JSON or `codex exec --json` JSONL events."""
+    """Parse token and cost evidence from worker JSONL."""
     total_tokens, total_cost = 0, 0.0
     for line in stdout.splitlines():
         s = line.strip()
@@ -606,17 +493,12 @@ def _extract_usage(stdout: str) -> tuple[int, float]:
             continue
         if not isinstance(obj, dict):
             continue
-        usage = obj.get("usage") if isinstance(obj.get("usage"), dict) else obj
-        t = usage.get("tokens") or usage.get("total_tokens")
-        if t is None and ("input_tokens" in usage or "output_tokens" in usage):
-            inp, out = usage.get("input_tokens", 0), usage.get("output_tokens", 0)
-            if isinstance(inp, int) and isinstance(out, int):
-                t = inp + out
-        c = usage.get("cost_usd", 0.0)
-        if isinstance(t, int) and not isinstance(t, bool) and t > 0:
-            total_tokens += t
-        if isinstance(c, (int, float)) and not isinstance(c, bool) and c > 0:
-            total_cost += float(c)
+        try:
+            usage = for_event(obj).usage(obj)
+        except (TypeError, ValueError, OverflowError):
+            continue
+        total_tokens += usage.tokens
+        total_cost += float(usage.cost_usd)
     return total_tokens, total_cost
 
 
@@ -625,11 +507,14 @@ def _evaluate_review_verdict(stdout: str, stderr: str) -> tuple[bool, str]:
     acc: dict[str, Any] = {"reject": None, "approve": None, "parse_error": None}
     try:
         _inspect_text_stream(stdout or "", acc, parse_usage=False)
-        _inspect_text_stream(stderr or "", acc, parse_usage=False)
+        diagnostics = {}
+        _inspect_text_stream(stderr or "", diagnostics, parse_usage=False)
+        diagnostics.pop("approve", None)
+        _merge_acc(acc, diagnostics)
     except (ValueError, RecursionError) as exc:
         return False, f"malformed JSON verdict payload: {type(exc).__name__}: {exc}"
-    if acc.get("parse_error"):
-        return False, str(acc["parse_error"])
+    if acc.get("parse_error") or acc.get("malformed_verdict"):
+        return False, str(acc.get("parse_error") or acc["malformed_verdict"])
     if acc["reject"] or acc.get("turn_error"):
         return False, str(acc["reject"] or acc["turn_error"])
     eff_approve = acc.get("last_agent_message_approve") if acc.get("saw_agent_message") else acc.get("approve")

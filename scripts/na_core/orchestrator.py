@@ -8,7 +8,6 @@ import json
 import math
 import os
 import re
-import shutil
 import signal
 import sqlite3
 import stat
@@ -82,6 +81,8 @@ from .stages.common import EXIT_MERGE_CONFLICT as EXIT_MERGE_CONFLICT
 from .stages.common import EXIT_OK as EXIT_OK
 from .stages.common import EXIT_ROLLED_BACK as EXIT_ROLLED_BACK
 from .stages.common import EXIT_USAGE as EXIT_USAGE
+from .adapters import CODEX
+from .adapters.codex import CODEX_TIER_MAP, DEFAULT_CODEX_MODEL, resolve_codex_bin
 from .stages.common import _chain_fingerprint as _chain_fingerprint
 from .stages.common import _Command as _Command
 from .stages.common import _has_cmd as _has_cmd
@@ -116,59 +117,10 @@ from .verdict_stream import (
 )
 from .version import SCHEMA_VERSION
 
-DEFAULT_CODEX_MODEL = "gpt-6.3-astra"
-CODEX_TIER_MAP = {
-    "low": "low",
-    "medium": "medium",
-    "high": "high",
-    "xhigh": "xhigh",
-    "extra_high": "xhigh",
-    "max": "xhigh",
-}
 TERMINAL_STATUSES = {"DONE", "ROLLED_BACK", "ROLLBACK_FAILED", "DRY_RUN_DONE"}
 
 
-def resolve_codex_bin(explicit: str | None = None) -> str:
-    if explicit:
-        return explicit
-    found = shutil.which("codex")
-    if found:
-        return found
-    local_bin = Path.home() / ".local" / "bin" / "codex"
-    if local_bin.is_file():
-        return str(local_bin)
-    return "codex"
-
-
-def build_codex_exec_cmd(
-    prompt: str,
-    workdir: Path,
-    tier: str = "high",
-    sandbox: str = "workspace-write",
-    model: str = DEFAULT_CODEX_MODEL,
-    codex_bin: str | None = None,
-) -> list[str]:
-    """Build zero-API-key `codex exec` argv verified against codex-cli 0.177.x."""
-    effort = CODEX_TIER_MAP.get(tier.lower(), "high")
-    cmd = [
-        resolve_codex_bin(codex_bin),
-        "exec",
-        "-m",
-        model,
-        "-c",
-        f"model_reasoning_effort={effort}",
-        "-C",
-        str(workdir),
-        "-s",
-        sandbox,
-        "--ephemeral",
-    ]
-    if sandbox == "workspace-write":
-        cmd.append("--approve-for-me")
-    else:
-        cmd.extend(["-c", 'approval_policy="never"'])
-    cmd.extend(["--json", prompt])
-    return cmd
+build_codex_exec_cmd = CODEX.build_command
 
 
 def _validate_explicit_cmd(name: str, cmd: str | list[str] | None) -> str | None:

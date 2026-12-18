@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import hashlib
-import json
 from typing import Any
 
-from ..util import cmd_fingerprint
+from ..adapters import for_command
 
 EXIT_OK = 0
 EXIT_FAILED = 1
@@ -59,6 +57,4 @@ _INTEGRATION_STAGES = ["INTEGRATE", *_CANDIDATE_GATES, "RELEASE"]
 
 
 def _chain_fingerprint(primary: _Command, fallback: _Command) -> str:
-    if fallback is None:
-        return cmd_fingerprint(primary)
-    return hashlib.sha256(json.dumps([primary, fallback]).encode()).hexdigest()
+    return for_command(primary).fingerprint(primary, fallback)

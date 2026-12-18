@@ -934,6 +934,125 @@ def _build_ref_txn_bytes(
     return b"".join(parts)
 
 
+def _revert_partial_checkout(repo: Path, old_sha: str, added_paths: list[str]) -> None:
+    # 1. Reset index to old_sha without -u so read-only worktree dirs cannot abort index rollback
+    _git(repo, ["read-tree", "--reset", old_sha], check=False)
+    # 2. Remove any files newly created by the failed checkout
+    for ap in added_paths:
+        ap_path = repo / ap
+        if ap_path.exists() or ap_path.is_symlink():
+            try:
+                if ap_path.is_dir() and not ap_path.is_symlink():
+                    shutil.rmtree(ap_path)
+                else:
+                    ap_path.unlink(missing_ok=True)
+            except OSError:
+                pass
+            cur_p = ap_path.parent
+            while cur_p != repo and cur_p.is_dir():
+                try:
+                    if not any(cur_p.iterdir()):
+                        cur_p.rmdir()
+                        cur_p = cur_p.parent
+                    else:
+                        break
+                except OSError:
+                    break
+    # 3. Restore any missing files, then force-restore only files that actually differ from old_sha
+    _git(repo, ["checkout-index", "-a"], check=False)
+    dirty_bytes = _git_full_bytes(repo, ["diff-files", "--name-only", "-z"])
+    dirty_paths = [r.decode("utf-8", errors="surrogateescape") for r in dirty_bytes.split(b"\x00") if r]
+    if dirty_paths:
+        _git(repo, ["checkout-index", "-f", "--", *dirty_paths], check=False)
+
+
+def _sync_target_checkout(
+    repo, target_ref, old_sha, new_sha, op_name, sub_allowed_untracked, sub_restore_heads, revert_ref,
+) -> None:
+    prev_d2 = getattr(_GIT_DEADLINE_LOCAL, "deadline", None)
+    _GIT_DEADLINE_LOCAL.deadline = None
+    try:
+        head_sym = _git_symbolic_head(repo)
+        if not head_sym or _resolve_symbolic_ref(repo, head_sym) != target_ref:
+            revert_ref()
+            raise RuntimeError(f"{op_name} aborted: HEAD switched away from '{target_ref}' concurrently")
+        # Capture added/deleted paths before checkout so partial/un-unlinked failures can be verified & fully reverted
+        added_paths: list[str] = [
+            r.decode("utf-8", errors="surrogateescape")
+            for r in _git_full_bytes(
+                repo, ["diff", "--diff-filter=A", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", f"{old_sha}..{new_sha}"]
+            ).split(b"\x00")
+            if r
+        ]
+        deleted_paths: list[str] = [
+            r.decode("utf-8", errors="surrogateescape")
+            for r in _git_full_bytes(
+                repo, ["diff", "--diff-filter=D", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", f"{old_sha}..{new_sha}"]
+            ).split(b"\x00")
+            if r
+        ]
+
+        rc_rt, _rt_out, rt_err = _git(repo, ["read-tree", "-m", "-u", old_sha, new_sha], check=False)
+        added_dir_prefixes: set[str] = set()
+        for ap in added_paths:
+            parts = ap.split("/")
+            for idx in range(1, len(parts)):
+                added_dir_prefixes.add("/".join(parts[:idx]))
+        def _exists_without_symlink_traverse(rel_path: str) -> bool:
+            parts = [p for p in rel_path.split("/") if p]
+            if not parts:
+                return False
+            cur = repo
+            for part in parts[:-1]:
+                cur = cur / part
+                if cur.is_symlink() or not cur.is_dir():
+                    return False
+            leaf = cur / parts[-1]
+            return os.path.lexists(leaf)
+
+        stale_deleted = [
+            dp for dp in deleted_paths
+            if not (dp in added_dir_prefixes and (repo / dp).is_dir() and not (repo / dp).is_symlink())
+            and _exists_without_symlink_traverse(dp)
+        ]
+        rt_warn_err = rt_err.strip()
+        checkout_failed = (rc_rt != 0) or bool(stale_deleted) or ("unable to unlink" in rt_warn_err.lower()) or ("unable to create" in rt_warn_err.lower())
+        if checkout_failed:
+            _revert_partial_checkout(repo, old_sha, added_paths)
+            revert_ref()
+            detail_err = rt_warn_err or (f"failed to remove deleted paths: {', '.join(stale_deleted[:5])}" if stale_deleted else "read-tree failed")
+            raise RuntimeError(f"{op_name} aborted: checkout update failed ({detail_err})")
+        synced_subs: list[tuple[Path, str, str | None]] = []
+        try:
+            _sync_changed_submodules(
+                repo,
+                old_sha,
+                new_sha,
+                synced_out=synced_subs,
+                sub_allowed_untracked=sub_allowed_untracked,
+                sub_restore_heads=sub_restore_heads,
+            )
+        except Exception as sub_exc:
+            for sub_dir, prev_sub_sha, prev_sub_sym in reversed(synced_subs):
+                _restore_submodule_head(sub_dir, prev_sub_sha, prev_sub_sym)
+            _revert_partial_checkout(repo, old_sha, added_paths)
+            revert_ref()
+            raise RuntimeError(f"{op_name} aborted: submodule sync failed ({sub_exc})") from sub_exc
+    finally:
+        _GIT_DEADLINE_LOCAL.deadline = prev_d2
+
+
+def _verify_transition(repo, target_ref, new_sha, op_name) -> None:
+    prev_d3 = getattr(_GIT_DEADLINE_LOCAL, "deadline", None)
+    _GIT_DEADLINE_LOCAL.deadline = None
+    try:
+        actual_sha = _git_ref_sha(repo, target_ref)
+    finally:
+        _GIT_DEADLINE_LOCAL.deadline = prev_d3
+    if actual_sha != new_sha:
+        raise RuntimeError(f"{op_name} failed: '{target_ref}' is at {actual_sha}, expected {new_sha}")
+
+
 def _transition_target_ref_safe(
     repo: Path,
     target_ref: str,
@@ -1030,117 +1149,10 @@ def _transition_target_ref_safe(
             _GIT_DEADLINE_LOCAL.deadline = prev_d
 
     if is_here:
-        prev_d2 = getattr(_GIT_DEADLINE_LOCAL, "deadline", None)
-        _GIT_DEADLINE_LOCAL.deadline = None
-        try:
-            head_sym = _git_symbolic_head(repo)
-            if not head_sym or _resolve_symbolic_ref(repo, head_sym) != target_ref:
-                _revert_ref_suspended()
-                raise RuntimeError(f"{op_name} aborted: HEAD switched away from '{target_ref}' concurrently")
-            # Capture added/deleted paths before checkout so partial/un-unlinked failures can be verified & fully reverted
-            added_paths: list[str] = [
-                r.decode("utf-8", errors="surrogateescape")
-                for r in _git_full_bytes(
-                    repo, ["diff", "--diff-filter=A", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", f"{old_sha}..{new_sha}"]
-                ).split(b"\x00")
-                if r
-            ]
-            deleted_paths: list[str] = [
-                r.decode("utf-8", errors="surrogateescape")
-                for r in _git_full_bytes(
-                    repo, ["diff", "--diff-filter=D", "--name-only", "-z", "--no-renames", "--ignore-submodules=none", f"{old_sha}..{new_sha}"]
-                ).split(b"\x00")
-                if r
-            ]
-
-            def _revert_partial_checkout() -> None:
-                # 1. Reset index to old_sha without -u so read-only worktree dirs cannot abort index rollback
-                _git(repo, ["read-tree", "--reset", old_sha], check=False)
-                # 2. Remove any files newly created by the failed checkout
-                for ap in added_paths:
-                    ap_path = repo / ap
-                    if ap_path.exists() or ap_path.is_symlink():
-                        try:
-                            if ap_path.is_dir() and not ap_path.is_symlink():
-                                shutil.rmtree(ap_path)
-                            else:
-                                ap_path.unlink(missing_ok=True)
-                        except OSError:
-                            pass
-                        cur_p = ap_path.parent
-                        while cur_p != repo and cur_p.is_dir():
-                            try:
-                                if not any(cur_p.iterdir()):
-                                    cur_p.rmdir()
-                                    cur_p = cur_p.parent
-                                else:
-                                    break
-                            except OSError:
-                                break
-                # 3. Restore any missing files, then force-restore only files that actually differ from old_sha
-                _git(repo, ["checkout-index", "-a"], check=False)
-                dirty_bytes = _git_full_bytes(repo, ["diff-files", "--name-only", "-z"])
-                dirty_paths = [r.decode("utf-8", errors="surrogateescape") for r in dirty_bytes.split(b"\x00") if r]
-                if dirty_paths:
-                    _git(repo, ["checkout-index", "-f", "--", *dirty_paths], check=False)
-
-            rc_rt, _rt_out, rt_err = _git(repo, ["read-tree", "-m", "-u", old_sha, new_sha], check=False)
-            added_dir_prefixes: set[str] = set()
-            for ap in added_paths:
-                parts = ap.split("/")
-                for idx in range(1, len(parts)):
-                    added_dir_prefixes.add("/".join(parts[:idx]))
-            def _exists_without_symlink_traverse(rel_path: str) -> bool:
-                parts = [p for p in rel_path.split("/") if p]
-                if not parts:
-                    return False
-                cur = repo
-                for part in parts[:-1]:
-                    cur = cur / part
-                    if cur.is_symlink() or not cur.is_dir():
-                        return False
-                leaf = cur / parts[-1]
-                return os.path.lexists(leaf)
-
-            stale_deleted = [
-                dp for dp in deleted_paths
-                if not (dp in added_dir_prefixes and (repo / dp).is_dir() and not (repo / dp).is_symlink())
-                and _exists_without_symlink_traverse(dp)
-            ]
-            rt_warn_err = rt_err.strip()
-            checkout_failed = (rc_rt != 0) or bool(stale_deleted) or ("unable to unlink" in rt_warn_err.lower()) or ("unable to create" in rt_warn_err.lower())
-            if checkout_failed:
-                _revert_partial_checkout()
-                _revert_ref_suspended()
-                detail_err = rt_warn_err or (f"failed to remove deleted paths: {', '.join(stale_deleted[:5])}" if stale_deleted else "read-tree failed")
-                raise RuntimeError(f"{op_name} aborted: checkout update failed ({detail_err})")
-            synced_subs: list[tuple[Path, str, str | None]] = []
-            try:
-                _sync_changed_submodules(
-                    repo,
-                    old_sha,
-                    new_sha,
-                    synced_out=synced_subs,
-                    sub_allowed_untracked=sub_allowed_untracked,
-                    sub_restore_heads=sub_restore_heads,
-                )
-            except Exception as sub_exc:
-                for sub_dir, prev_sub_sha, prev_sub_sym in reversed(synced_subs):
-                    _restore_submodule_head(sub_dir, prev_sub_sha, prev_sub_sym)
-                _revert_partial_checkout()
-                _revert_ref_suspended()
-                raise RuntimeError(f"{op_name} aborted: submodule sync failed ({sub_exc})") from sub_exc
-        finally:
-            _GIT_DEADLINE_LOCAL.deadline = prev_d2
-
-    prev_d3 = getattr(_GIT_DEADLINE_LOCAL, "deadline", None)
-    _GIT_DEADLINE_LOCAL.deadline = None
-    try:
-        actual_sha = _git_ref_sha(repo, target_ref)
-    finally:
-        _GIT_DEADLINE_LOCAL.deadline = prev_d3
-    if actual_sha != new_sha:
-        raise RuntimeError(f"{op_name} failed: '{target_ref}' is at {actual_sha}, expected {new_sha}")
+        _sync_target_checkout(
+            repo, target_ref, old_sha, new_sha, op_name, sub_allowed_untracked, sub_restore_heads, _revert_ref_suspended,
+        )
+    _verify_transition(repo, target_ref, new_sha, op_name)
 
 
 def _sync_base_branch(

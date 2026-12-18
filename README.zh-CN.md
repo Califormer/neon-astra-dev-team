@@ -1,11 +1,11 @@
-# Neon + Astra Dev Team 5.0.4-rc
+# Neon + Astra Dev Team 5.0.5-rc
 
 [English](README.md) | 简体中文
 
 [![CI](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml/badge.svg)](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Release 5.0.4-rc](https://img.shields.io/badge/Release-5.0.4--rc-orange)](CHANGELOG.md)
+[![Release 5.0.5-rc](https://img.shields.io/badge/Release-5.0.5--rc-orange)](CHANGELOG.md)
 
 在独立的 Git worktree 中构建改动、对集成候选分支运行测试，并在本地合入前要求评审结论。SQLite 检查点支持查看进度，也能从中断处续跑。核心代码只依赖 Python 标准库，运行环境需要 POSIX、Python 3.11+、SQLite 3.35+ 和 Git。
 
@@ -102,6 +102,10 @@ python3 scripts/workflow_report.py backup --db .neon-astra/state.db --output sna
 | `package_release.py` | `--oss`、`--output`、`--tool-library-root`（别名 `--tool-library-dir`） |
 
 ## 执行边界
+
+内置适配器只有 Shell 和 Codex。可继续使用 `--dev-cmd`、`--review-cmd`、备用命令和现有的 `--codex-*` 选项。Shell 字符串通过 `/bin/sh -c` 执行，参数列表按原样传递。对于 Codex JSONL，只有标准输出中最后一条已完成的助手消息可以批准评审。工具输出和标准错误不能批准评审，明确的否决仍会阻止合入。
+
+适配器负责准备命令和解析证据。核心运行时负责进程执行、预算、沙箱、可执行文件固定、信任判定、评审独立性、人工审批和 Git 合入。账本架构仍为 5.0，命令指纹算法保持不变，使用相同配置即可从已有检查点恢复。
 
 只运行受信任的阶段命令。调度器在自己发起的 Git 调用中禁用了 hooks 和 FSMonitor，但各阶段传入的命令仍可能自行启动 Git 进程。命令静态检查能拦下一部分危险误操作。worktree 与主仓库共享 Git 对象库，也共享操作者的系统用户身份。
 
@@ -207,9 +211,9 @@ python3 -B -m unittest discover -s "$TOOLS/tests"
 发布打包脚本要求两个项目都处于干净的 Git 工作区。它会归档两个提交中的已跟踪文件、剔除字节码，并对解压出的每个文件逐一核验。默认生产包保留设计历史；`--oss` 开源包会剔除 `docs/history/`，并校验公开项目文件及两份 MIT 许可证是否齐全。打包脚本优先查找同级目录的 `tool-library`，其次查找 `~/neon-tools/tool-library`。请在核心仓库根目录执行：
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.0.4-rc-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.0.5-rc-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.0.4-rc-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.0.5-rc-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

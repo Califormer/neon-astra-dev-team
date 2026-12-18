@@ -1,11 +1,11 @@
-# Neon + Astra Dev Team 5.0.4-rc
+# Neon + Astra Dev Team 5.0.5-rc
 
 English | [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml/badge.svg)](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Release 5.0.4-rc](https://img.shields.io/badge/Release-5.0.4--rc-orange)](CHANGELOG.md)
+[![Release 5.0.5-rc](https://img.shields.io/badge/Release-5.0.5--rc-orange)](CHANGELOG.md)
 
 Build in isolated Git worktrees, test the integrated candidate and require a review verdict before local promotion. SQLite checkpoints let you inspect progress and resume interrupted runs. The core uses only the Python standard library. It requires POSIX, Python 3.11+, SQLite 3.35+ and Git.
 
@@ -102,6 +102,10 @@ All `workflow_report.py` commands require `--state-db PATH`. Reads default to th
 | `package_release.py` | `--oss`, `--output`, `--tool-library-root` (alias `--tool-library-dir`) |
 
 ## Execution boundaries
+
+The two built-in adapters are Shell and Codex. Keep using `--dev-cmd`, `--review-cmd`, fallback commands and the existing `--codex-*` options. Shell strings run through `/bin/sh -c`. Explicit argv stays literal. For Codex JSONL, only the last completed assistant message on stdout can approve review. Tool output and stderr cannot approve. Explicit rejections still block promotion.
+
+Adapters prepare commands and decode evidence. Core controls process execution, budgets, sandboxing, executable pins, trust, reviewer independence, operator approval and Git promotion. Schema 5.0 and command fingerprints are unchanged, so existing checkpoints can resume with the same configuration.
 
 Run only trusted stage commands. The runner disables hooks and FSMonitor on its own Git calls. Commands supplied to stages can launch their own Git processes. Command lint catches some dangerous mistakes. A worktree shares the Git database and the operator's OS identity.
 
@@ -207,9 +211,9 @@ The default Promptfoo configuration uses the offline Python runner provider. The
 The release packager requires clean Git checkouts for both projects. It archives tracked files from both commits, omits bytecode and verifies every extracted payload file. The default production bundle retains design history. The OSS bundle excludes `docs/history/` and requires the public project files and both MIT licenses. The packager looks for an adjacent tool library first, then `~/neon-tools/tool-library`. Run from the core checkout.
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.0.4-rc-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.0.5-rc-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.0.4-rc-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.0.5-rc-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

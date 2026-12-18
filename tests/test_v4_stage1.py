@@ -46,9 +46,12 @@ class TestStageOne(unittest.TestCase):
         self.assertIs(runner.run_workflow.__wrapped__, orchestrator.run_workflow)
 
     def test_version_parity(self):
-        self.assertEqual(version.VERSION, "5.0.4-rc")
+        self.assertEqual(version.VERSION, "5.0.5-rc")
         self.assertEqual(tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"], version.VERSION)
-        self.assertEqual(version.SCHEMA_VERSION, version.VERSION.rsplit(".", 1)[0])
+        self.assertEqual(version.SCHEMA_VERSION, "5.0")
+        for doc in ("README.md", "README.zh-CN.md", "references/stage-contracts.md", "CHANGELOG.md"):
+            headings = [line for line in (ROOT / doc).read_text().splitlines() if line.startswith("#")]
+            self.assertIn(version.VERSION, headings[0 if doc.startswith("README") else 1])
         self.assertEqual(json.loads((ROOT / "manifest.json").read_text())["version"], version.VERSION)
         self.assertIn(f"# Neon + Astra Dev Team (v{version.VERSION})", (ROOT / "SKILL.md").read_text().splitlines())
         for module in (runner, verify_workflow_gate, workflow_mount):

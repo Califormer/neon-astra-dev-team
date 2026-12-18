@@ -1,5 +1,11 @@
 # Changelog
 
+## 5.0.5-rc · 2026-12-19
+
+- Split the runner self-test, module validation, ledger hydration and Git ref transition into helpers. All four functions now meet the 100-line limit without baseline exceptions.
+- Extracted Shell and Codex command planning, event decoding, usage and provenance evidence. Core retains execution and promotion policy. Existing CLI flags, fallback fingerprints and schema 5.0 checkpoints remain compatible.
+- Restricted Codex approval to the final completed assistant message on stdout. Tool events, log-prefixed JSON and stderr cannot grant approval.
+
 ## 5.0.4-rc · 2026-12-19
 
 - Added `workflow_runner.py init` for explicit TOML configuration and `--doctor --json` for runtime, filesystem and sandbox probes.

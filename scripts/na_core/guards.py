@@ -3,38 +3,19 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import os
 import re
-import shlex
 import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 
-from .util import strict_json_loads
+from .adapters import CODEX, SHELL
+from .adapters.base import _clean_token
 from .git_exec import git_command
 
-_MODEL_RE = re.compile(
-    r"^\s*(?:ACTOR_MODEL|DEVELOPER_MODEL|REVIEWER_MODEL)\s*[:=]\s*([^\r\n]+?)\s*$",
-    re.IGNORECASE | re.MULTILINE,
-)
-_SESSION_RE = re.compile(
-    r"^\s*(?:ACTOR_SESSION_ID|DEVELOPER_SESSION_ID|REVIEWER_SESSION_ID)\s*[:=]\s*([^\r\n]+?)\s*$",
-    re.IGNORECASE | re.MULTILINE,
-)
 _GLOB_CHARS = frozenset("*?[]")
-_SHELL_META = frozenset(";&|`$<>()\n\r")
-
-
-def _clean_token(value: Any) -> str | None:
-    if not isinstance(value, str):
-        return None
-    cleaned = value.strip().strip("\"'")
-    if not cleaned or len(cleaned) > 200:
-        return None
-    return cleaned
 
 
 def normalize_claim_path(raw: str) -> str:
@@ -117,67 +98,8 @@ def path_matches_claim(file_path: str, claim_path: str, *, case_insensitive: boo
     return fp == cp or fp.startswith(cp + "/")
 
 
-_EVENT_TYPES = {"thread.started", "session.started", "turn.completed", "response.completed"}
-
-
-def _codex_argv(cmd: str | list[str] | None) -> list[str] | None:
-    if isinstance(cmd, str):
-        if any(ch in _SHELL_META for ch in cmd):
-            return None
-        try:
-            argv = shlex.split(cmd)
-        except ValueError:
-            return None
-    else:
-        argv = list(cmd or [])
-    if len(argv) < 3 or os.path.basename(argv[0]).lower() not in {"codex", "codex.exe", "codex.cmd"}:
-        return None
-    args = argv[1:argv.index("--") if "--" in argv else None]
-    if "exec" not in args or "--json" not in args:
-        return None
-    return argv
-
-
 def is_codex_json_cmd(cmd: str | list[str] | None) -> bool:
-    return _codex_argv(cmd) is not None
-
-
-def _configured_model() -> str | None:
-    home = Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
-    try:
-        raw = (home / "config.toml").read_text(encoding="utf-8")
-    except FileNotFoundError:
-        return None
-    try:
-        import tomllib
-    except ImportError:
-        for line in raw.splitlines():
-            if line.lstrip().startswith("["):
-                break
-            match = re.fullmatch(r"""\s*model\s*=\s*(["'])([\w./:-]+)\1\s*(?:#.*)?""", line)
-            if match:
-                return _clean_token(match[2])
-        return None
-    return _clean_token(tomllib.loads(raw).get("model"))
-
-
-def _command_model(argv: list[str]) -> str | None:
-    args = iter(argv[1:])
-    override = None
-    for arg in args:
-        if arg == "--":
-            break
-        key, sep, value = arg.partition("=")
-        if key in ("-m", "--model"):
-            return _clean_token(value if sep else next(args, None))
-        if key in ("-c", "--config"):
-            config = value if sep else next(args, "")
-            name, _, setting = config.partition("=")
-            if name.strip() == "model":
-                override = _clean_token(setting)
-        elif arg in ("-C", "--cd", "-s", "--sandbox", "-p", "--profile", "-o", "--output-last-message"):
-            next(args, None)
-    return override or _configured_model()
+    return CODEX.recognize(cmd) is not None
 
 
 @dataclass(frozen=True)
@@ -193,7 +115,7 @@ def resolve_codex_invocation(
     cmd: str | list[str] | None, *, cwd: Path, repo: Path,
     trusted_codex_bin: str | Path | None = None, trusted_codex_sha256: str | None = None,
 ) -> CodexInvocation | None:
-    argv = _codex_argv(cmd)
+    argv = CODEX.recognize(cmd)
     if argv is None:
         return None
     # Relative PATH components and explicit ./codex are relative to the child's cwd.
@@ -214,38 +136,11 @@ def resolve_codex_invocation(
             (trusted_codex_bin is None or path == Path(trusted_codex_bin).expanduser().resolve())
             and (trusted_codex_sha256 is None or sha == trusted_codex_sha256.strip().lower())
         )
-    return CodexInvocation([str(path), *argv[1:]], str(path), sha, trusted, _command_model(argv))
+    return CodexInvocation([str(path), *argv[1:]], str(path), sha, trusted, CODEX.command_model(argv))
 
 
 def valid_protocol(text: str) -> bool:
-    """Validate the entire JSONL stream before interpreting any provenance or verdict."""
-    if not text or "\ufffd" in text:
-        return False
-    sessions = set()
-    try:
-        for line in text.removesuffix("\n").split("\n"):
-            obj = strict_json_loads(line)
-            if not isinstance(obj, dict) or not isinstance(obj.get("type"), str):
-                return False
-            kind = obj["type"]
-            if kind not in _EVENT_TYPES | {"turn.started", "item.started", "item.updated", "item.completed"}:
-                return False
-            if kind.startswith("item."):
-                item = obj.get("item")
-                if not isinstance(item, dict) or not isinstance(item.get("type"), str):
-                    return False
-                if item["type"] == "agent_message" and not isinstance(item.get("text"), str):
-                    return False
-            if kind in {"thread.started", "session.started"}:
-                session = _clean_token(obj.get("thread_id") or obj.get("session_id"))
-                if not session or sessions:
-                    return False
-                sessions.add(session)
-            if any(key in obj and obj[key] not in sessions for key in ("session_id", "thread_id")):
-                return False
-    except (ValueError, TypeError, RecursionError):
-        return False
-    return bool(sessions)
+    return CODEX.stream_evidence(text).valid
 
 
 def extract_actor_provenance(
@@ -259,26 +154,12 @@ def extract_actor_provenance(
             cmd, cwd=cwd or Path.cwd(), repo=repo or Path.cwd(),
             trusted_codex_bin=trusted_codex_bin, trusted_codex_sha256=trusted_codex_sha256,
         )
-    model = session_id = None
-    if invocation and not valid_protocol(text):
-        text = ""
-    for line in text.splitlines():
-        if not line.lstrip().startswith("{"):
-            continue
-        try:
-            obj = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(obj, dict) or not isinstance(obj.get("type"), str) or obj["type"] not in _EVENT_TYPES:
-            continue
-        model = _clean_token(obj.get("model")) or model
-        session_id = _clean_token(obj.get("thread_id") or obj.get("session_id")) or session_id
+    markers = CODEX.stream_evidence(text)
+    model, session_id = markers.model, markers.session_id
     if not invocation and not is_codex_json_cmd(cmd):
-        models, sessions = _MODEL_RE.findall(text), _SESSION_RE.findall(text)
-        if models:
-            model = _clean_token(models[-1])
-        if sessions:
-            session_id = _clean_token(sessions[-1])
+        reported = SHELL.stream_evidence(text)
+        model = reported.model or model
+        session_id = reported.session_id or session_id
     trust = "unverified_self_report" if model or session_id else "none"
     if invocation and session_id:
         model = invocation.model

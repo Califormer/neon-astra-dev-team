@@ -486,207 +486,223 @@ class StateStore(AuditMixin, SchemaMixin):
                 raise
         return self._hydrate_run_row(row, stage_rows)
 
-    def _hydrate_run_row(self, row: sqlite3.Row, stage_rows: list[sqlite3.Row]) -> dict[str, Any]:
-        if True:
-            for scol in (
-                "run_id", "schema_version", "mode", "repo", "base_branch", "pre_merge_sha",
-                "query", "status", "current_stage", "started_at", "updated_at",
-            ):
-                sval = row[scol]
-                if not isinstance(sval, str):
-                    raise RuntimeError(f"corrupted ledger: runs.{scol} must be TEXT, got {type(sval).__name__}")
-            for opt_scol in ("candidate_sha", "promoted_sha", "final_sha", "error"):
-                oval = row[opt_scol]
-                if oval is not None and not isinstance(oval, str):
-                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: runs.{opt_scol} must be TEXT or NULL, got {type(oval).__name__}")
-            stages: dict[str, Any] = {}
-            for sr in stage_rows:
-                if not isinstance(sr["stage"], str):
-                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: completed_stages.stage must be TEXT")
-                ec = sr["exit_code"]
-                # Failed checks are evidence, never resumable completions.
-                if sr["stage"] in ("CLARIFY", "LINT", "TEST", "QA") and type(ec) is int and ec != 0:
-                    continue
-                if isinstance(ec, bool) or not isinstance(ec, int) or ec != 0:
-                    raise RuntimeError(
-                        f"corrupted ledger in run {row['run_id']}: completed_stages[{sr['stage']!r}] has non-zero exit_code={ec!r}"
-                    )
-                dms = sr["duration_ms"]
-                if isinstance(dms, bool) or not isinstance(dms, int) or dms < 0:
-                    raise RuntimeError(
-                        f"corrupted ledger in run {row['run_id']}: completed_stages[{sr['stage']!r}] invalid duration_ms={dms!r}"
-                    )
-                checkpoint = dict(sr)
-                for st_col in ("input_sha", "output_sha", "commit_sha", "stdout_sha256", "cmd_fingerprint", "ts"):
-                    stv = checkpoint.get(st_col)
-                    if stv is not None and not isinstance(stv, str):
-                        raise RuntimeError(
-                            f"corrupted ledger in run {row['run_id']}: completed_stages[{sr['stage']!r}].{st_col} must be TEXT or NULL"
-                        )
-                commit = checkpoint.get("commit_sha")
-                digest = checkpoint.get("stdout_sha256")
-                stage = sr["stage"]
-                input_sha = sr["input_sha"]
-                if commit is None and sr["output_sha"] is not None:
-                    commit, digest = _legacy_output(stage, sr["output_sha"])
-                    if stage.startswith("BUILD:") and input_sha and ":" in input_sha:
-                        input_sha = build_input_sha(*input_sha.split(":", 1))
-                stages[stage] = {
-                    "exit_code": ec,
-                    "duration_ms": sr["duration_ms"],
-                    "input_sha": input_sha,
-                    "output_sha": commit,
-                    "commit_sha": commit,
-                    "stdout_sha256": digest,
-                    "cmd_fingerprint": sr["cmd_fingerprint"],
-                    "skipped_noop": bool(sr["skipped_noop"]),
-                    "ts": sr["ts"],
-                }
+    @staticmethod
+    def _validate_run_columns(row):
+        for scol in (
+            "run_id", "schema_version", "mode", "repo", "base_branch", "pre_merge_sha",
+            "query", "status", "current_stage", "started_at", "updated_at",
+        ):
+            sval = row[scol]
+            if not isinstance(sval, str):
+                raise RuntimeError(f"corrupted ledger: runs.{scol} must be TEXT, got {type(sval).__name__}")
+        for opt_scol in ("candidate_sha", "promoted_sha", "final_sha", "error"):
+            oval = row[opt_scol]
+            if oval is not None and not isinstance(oval, str):
+                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: runs.{opt_scol} must be TEXT or NULL, got {type(oval).__name__}")
 
-            def _load_col_json(col: str, *, optional: bool = False) -> Any:
-                raw_val = row[col]
-                if raw_val is None or raw_val == "":
-                    if optional:
-                        return None
-                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: missing {col}")
-                try:
-                    return strict_json_loads(raw_val)
-                except (ValueError, TypeError, RecursionError) as exc:
-                    raise RuntimeError(f"corrupted ledger JSON in run {row['run_id']} ({col}): {exc}") from None
-
-            modules_val = _load_col_json("modules_json")
-            worktrees_val = _load_col_json("worktrees_json")
-            integ_wt_val = _load_col_json("integration_worktree_json", optional=True)
-            cap_disc_val = _load_col_json("capability_discovery_json", optional=True)
-            limits_val = _load_col_json("limits_json")
-            policy_val = _load_col_json("policy_json")
-            mc_val = _load_col_json("merge_conflicts_json", optional=True)
-            rb_val = _load_col_json("rollback_json", optional=True)
-
-            if not isinstance(modules_val, list) or not modules_val or not all(isinstance(m, str) and m.strip() for m in modules_val):
-                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid modules_json")
-            if not isinstance(worktrees_val, list) or not all(isinstance(w, dict) for w in worktrees_val):
-                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid worktrees_json")
-            for w in worktrees_val:
-                has_path = isinstance(w.get("path"), str) and bool(w["path"].strip())
-                raw_b64 = w.get("path_b64")
-                if raw_b64 is not None and (not isinstance(raw_b64, str) or not raw_b64.strip()):
-                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid path_b64 type in worktrees_json")
-                has_b64 = isinstance(raw_b64, str) and bool(raw_b64.strip())
-                if not isinstance(w.get("module"), str) or not w["module"].strip() or not isinstance(w.get("branch"), str) or not w["branch"].strip() or not (has_path or has_b64):
-                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: incomplete worktree descriptor in worktrees_json")
-                if has_b64:
-                    try:
-                        decode_os_str(raw_b64)
-                    except Exception as exc:
-                        raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid path_b64 in worktrees_json") from exc
-                raw_gd_b64 = w.get("git_dir_b64")
-                if raw_gd_b64 is not None:
-                    if not isinstance(raw_gd_b64, str) or not raw_gd_b64.strip():
-                        raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid git_dir_b64 in worktrees_json")
-                    try:
-                        decode_os_str(raw_gd_b64)
-                    except Exception as exc:
-                        raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid git_dir_b64 in worktrees_json") from exc
-            if integ_wt_val is not None:
-                if not isinstance(integ_wt_val, dict):
-                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid integration_worktree_json")
-                has_ip = isinstance(integ_wt_val.get("path"), str) and bool(integ_wt_val["path"].strip())
-                raw_ib = integ_wt_val.get("path_b64")
-                if raw_ib is not None and (not isinstance(raw_ib, str) or not raw_ib.strip()):
-                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid path_b64 type in integration_worktree_json")
-                has_ib = isinstance(raw_ib, str) and bool(raw_ib.strip())
-                if not (has_ip or has_ib):
-                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: incomplete integration_worktree_json")
-                if has_ib:
-                    try:
-                        decode_os_str(raw_ib)
-                    except Exception as exc:
-                        raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid path_b64 in integration_worktree_json") from exc
-                raw_igd_b64 = integ_wt_val.get("git_dir_b64")
-                if raw_igd_b64 is not None:
-                    if not isinstance(raw_igd_b64, str) or not raw_igd_b64.strip():
-                        raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid git_dir_b64 in integration_worktree_json")
-                    try:
-                        decode_os_str(raw_igd_b64)
-                    except Exception as exc:
-                        raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid git_dir_b64 in integration_worktree_json") from exc
-            if not isinstance(limits_val, dict):
-                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: limits_json must be an object")
-            if not isinstance(policy_val, dict):
-                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: policy_json must be an object")
-            if "original_limits" in policy_val:
-                orig_lim = policy_val["original_limits"]
-                if not isinstance(orig_lim, dict):
-                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: policy.original_limits must be an object, got {type(orig_lim).__name__}")
-                for req_ok in ("max_wall_seconds", "step_timeout_seconds", "max_tokens", "max_cost_usd"):
-                    if req_ok not in orig_lim or orig_lim[req_ok] is None:
-                        raise RuntimeError(f"corrupted ledger in run {row['run_id']}: policy.original_limits missing {req_ok}")
-                orig_lim_err = validate_limits(
-                    orig_lim.get("max_wall_seconds"),
-                    orig_lim.get("step_timeout_seconds"),
-                    orig_lim.get("max_tokens"),
-                    orig_lim.get("max_cost_usd"),
-                    orig_lim.get("max_iterations", 0),
+    @staticmethod
+    def _hydrate_completed_stages(row, stage_rows):
+        stages: dict[str, Any] = {}
+        for sr in stage_rows:
+            if not isinstance(sr["stage"], str):
+                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: completed_stages.stage must be TEXT")
+            ec = sr["exit_code"]
+            # Failed checks are evidence, never resumable completions.
+            if sr["stage"] in ("CLARIFY", "LINT", "TEST", "QA") and type(ec) is int and ec != 0:
+                continue
+            if isinstance(ec, bool) or not isinstance(ec, int) or ec != 0:
+                raise RuntimeError(
+                    f"corrupted ledger in run {row['run_id']}: completed_stages[{sr['stage']!r}] has non-zero exit_code={ec!r}"
                 )
-                if orig_lim_err:
-                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: policy.original_limits invalid: {orig_lim_err}")
-            for b64_k in ("repo_b64", "repo_common_dir_b64", "base_branch_b64", "resolved_target_ref_b64"):
-                if b64_k in policy_val and policy_val[b64_k] is not None:
-                    b64_v = policy_val[b64_k]
-                    if not isinstance(b64_v, str) or not b64_v.strip():
-                        raise RuntimeError(f"corrupted ledger in run {row['run_id']}: policy.{b64_k} must be a non-empty string")
-                    try:
-                        decode_os_str(b64_v)
-                    except Exception as exc:
-                        raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid policy.{b64_k}") from exc
-            for pstr_k in ("repo_common_dir", "resolved_target_ref", "design_md_blob_sha", "design_md_mode", "design_md_type"):
-                if pstr_k in policy_val and policy_val[pstr_k] is not None and not isinstance(policy_val[pstr_k], str):
-                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: policy.{pstr_k} must be a string")
-
-            toks_used = row["tokens_used"]
-            cost_used = row["cost_usd"]
-            el_ms = row["elapsed_ms"]
-            if isinstance(toks_used, bool) or not isinstance(toks_used, int) or toks_used < 0 or toks_used > SQLITE_MAX_INT:
-                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid tokens_used={toks_used!r}")
-            if isinstance(cost_used, bool) or not isinstance(cost_used, (int, float)) or not math.isfinite(float(cost_used)) or float(cost_used) < 0:
-                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid cost_usd={cost_used!r}")
-            if isinstance(el_ms, bool) or not isinstance(el_ms, int) or el_ms < 0 or el_ms > SQLITE_MAX_INT:
-                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid elapsed_ms={el_ms!r}")
-            res_cnt = row["resumed_count"]
-            if isinstance(res_cnt, bool) or not isinstance(res_cnt, int) or res_cnt < 0 or res_cnt > SQLITE_MAX_INT:
-                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid resumed_count={res_cnt!r}")
-
-            return {
-                "schema_version": row["schema_version"],
-                "run_id": row["run_id"],
-                "db_path": str(self.db_path),
-                "mode": row["mode"],
-                "repo": row["repo"],
-                "base_branch": row["base_branch"],
-                "pre_merge_sha": row["pre_merge_sha"],
-                "candidate_sha": row["candidate_sha"],
-                "promoted_sha": row["promoted_sha"],
-                "final_sha": row["final_sha"],
-                "modules": modules_val,
-                "query": row["query"],
-                "status": row["status"],
-                "current_stage": row["current_stage"],
-                "completed_stages": stages,
-                "worktrees": worktrees_val,
-                "integration_worktree": integ_wt_val,
-                "capability_discovery": cap_disc_val,
-                "usage": {"tokens": toks_used, "cost_usd": float(cost_used)},
-                "elapsed_ms": el_ms,
-                "limits": limits_val,
-                "policy": policy_val,
-                "resumed_count": row["resumed_count"],
-                "merge_conflicts": mc_val,
-                "rollback": rb_val,
-                "error": row["error"],
-                "started_at": row["started_at"],
-                "updated_at": row["updated_at"],
+            dms = sr["duration_ms"]
+            if isinstance(dms, bool) or not isinstance(dms, int) or dms < 0:
+                raise RuntimeError(
+                    f"corrupted ledger in run {row['run_id']}: completed_stages[{sr['stage']!r}] invalid duration_ms={dms!r}"
+                )
+            checkpoint = dict(sr)
+            for st_col in ("input_sha", "output_sha", "commit_sha", "stdout_sha256", "cmd_fingerprint", "ts"):
+                stv = checkpoint.get(st_col)
+                if stv is not None and not isinstance(stv, str):
+                    raise RuntimeError(
+                        f"corrupted ledger in run {row['run_id']}: completed_stages[{sr['stage']!r}].{st_col} must be TEXT or NULL"
+                    )
+            commit = checkpoint.get("commit_sha")
+            digest = checkpoint.get("stdout_sha256")
+            stage = sr["stage"]
+            input_sha = sr["input_sha"]
+            if commit is None and sr["output_sha"] is not None:
+                commit, digest = _legacy_output(stage, sr["output_sha"])
+                if stage.startswith("BUILD:") and input_sha and ":" in input_sha:
+                    input_sha = build_input_sha(*input_sha.split(":", 1))
+            stages[stage] = {
+                "exit_code": ec,
+                "duration_ms": sr["duration_ms"],
+                "input_sha": input_sha,
+                "output_sha": commit,
+                "commit_sha": commit,
+                "stdout_sha256": digest,
+                "cmd_fingerprint": sr["cmd_fingerprint"],
+                "skipped_noop": bool(sr["skipped_noop"]),
+                "ts": sr["ts"],
             }
+        return stages
+
+    @staticmethod
+    def _validate_worktree_descriptors(row, modules_val, worktrees_val, integ_wt_val):
+        if not isinstance(modules_val, list) or not modules_val or not all(isinstance(m, str) and m.strip() for m in modules_val):
+            raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid modules_json")
+        if not isinstance(worktrees_val, list) or not all(isinstance(w, dict) for w in worktrees_val):
+            raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid worktrees_json")
+        for w in worktrees_val:
+            has_path = isinstance(w.get("path"), str) and bool(w["path"].strip())
+            raw_b64 = w.get("path_b64")
+            if raw_b64 is not None and (not isinstance(raw_b64, str) or not raw_b64.strip()):
+                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid path_b64 type in worktrees_json")
+            has_b64 = isinstance(raw_b64, str) and bool(raw_b64.strip())
+            if not isinstance(w.get("module"), str) or not w["module"].strip() or not isinstance(w.get("branch"), str) or not w["branch"].strip() or not (has_path or has_b64):
+                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: incomplete worktree descriptor in worktrees_json")
+            if has_b64:
+                try:
+                    decode_os_str(raw_b64)
+                except Exception as exc:
+                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid path_b64 in worktrees_json") from exc
+            raw_gd_b64 = w.get("git_dir_b64")
+            if raw_gd_b64 is not None:
+                if not isinstance(raw_gd_b64, str) or not raw_gd_b64.strip():
+                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid git_dir_b64 in worktrees_json")
+                try:
+                    decode_os_str(raw_gd_b64)
+                except Exception as exc:
+                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid git_dir_b64 in worktrees_json") from exc
+        if integ_wt_val is not None:
+            if not isinstance(integ_wt_val, dict):
+                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid integration_worktree_json")
+            has_ip = isinstance(integ_wt_val.get("path"), str) and bool(integ_wt_val["path"].strip())
+            raw_ib = integ_wt_val.get("path_b64")
+            if raw_ib is not None and (not isinstance(raw_ib, str) or not raw_ib.strip()):
+                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid path_b64 type in integration_worktree_json")
+            has_ib = isinstance(raw_ib, str) and bool(raw_ib.strip())
+            if not (has_ip or has_ib):
+                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: incomplete integration_worktree_json")
+            if has_ib:
+                try:
+                    decode_os_str(raw_ib)
+                except Exception as exc:
+                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid path_b64 in integration_worktree_json") from exc
+            raw_igd_b64 = integ_wt_val.get("git_dir_b64")
+            if raw_igd_b64 is not None:
+                if not isinstance(raw_igd_b64, str) or not raw_igd_b64.strip():
+                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid git_dir_b64 in integration_worktree_json")
+                try:
+                    decode_os_str(raw_igd_b64)
+                except Exception as exc:
+                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid git_dir_b64 in integration_worktree_json") from exc
+
+    @staticmethod
+    def _validate_run_policy(row, limits_val, policy_val):
+        if not isinstance(limits_val, dict):
+            raise RuntimeError(f"corrupted ledger in run {row['run_id']}: limits_json must be an object")
+        if not isinstance(policy_val, dict):
+            raise RuntimeError(f"corrupted ledger in run {row['run_id']}: policy_json must be an object")
+        if "original_limits" in policy_val:
+            orig_lim = policy_val["original_limits"]
+            if not isinstance(orig_lim, dict):
+                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: policy.original_limits must be an object, got {type(orig_lim).__name__}")
+            for req_ok in ("max_wall_seconds", "step_timeout_seconds", "max_tokens", "max_cost_usd"):
+                if req_ok not in orig_lim or orig_lim[req_ok] is None:
+                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: policy.original_limits missing {req_ok}")
+            orig_lim_err = validate_limits(
+                orig_lim.get("max_wall_seconds"),
+                orig_lim.get("step_timeout_seconds"),
+                orig_lim.get("max_tokens"),
+                orig_lim.get("max_cost_usd"),
+                orig_lim.get("max_iterations", 0),
+            )
+            if orig_lim_err:
+                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: policy.original_limits invalid: {orig_lim_err}")
+        for b64_k in ("repo_b64", "repo_common_dir_b64", "base_branch_b64", "resolved_target_ref_b64"):
+            if b64_k in policy_val and policy_val[b64_k] is not None:
+                b64_v = policy_val[b64_k]
+                if not isinstance(b64_v, str) or not b64_v.strip():
+                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: policy.{b64_k} must be a non-empty string")
+                try:
+                    decode_os_str(b64_v)
+                except Exception as exc:
+                    raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid policy.{b64_k}") from exc
+        for pstr_k in ("repo_common_dir", "resolved_target_ref", "design_md_blob_sha", "design_md_mode", "design_md_type"):
+            if pstr_k in policy_val and policy_val[pstr_k] is not None and not isinstance(policy_val[pstr_k], str):
+                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: policy.{pstr_k} must be a string")
+
+    def _hydrate_run_row(self, row: sqlite3.Row, stage_rows: list[sqlite3.Row]) -> dict[str, Any]:
+        self._validate_run_columns(row)
+        stages = self._hydrate_completed_stages(row, stage_rows)
+
+        def _load_col_json(col: str, *, optional: bool = False) -> Any:
+            raw_val = row[col]
+            if raw_val is None or raw_val == "":
+                if optional:
+                    return None
+                raise RuntimeError(f"corrupted ledger in run {row['run_id']}: missing {col}")
+            try:
+                return strict_json_loads(raw_val)
+            except (ValueError, TypeError, RecursionError) as exc:
+                raise RuntimeError(f"corrupted ledger JSON in run {row['run_id']} ({col}): {exc}") from None
+
+        modules_val = _load_col_json("modules_json")
+        worktrees_val = _load_col_json("worktrees_json")
+        integ_wt_val = _load_col_json("integration_worktree_json", optional=True)
+        cap_disc_val = _load_col_json("capability_discovery_json", optional=True)
+        limits_val = _load_col_json("limits_json")
+        policy_val = _load_col_json("policy_json")
+        mc_val = _load_col_json("merge_conflicts_json", optional=True)
+        rb_val = _load_col_json("rollback_json", optional=True)
+
+        self._validate_worktree_descriptors(row, modules_val, worktrees_val, integ_wt_val)
+        self._validate_run_policy(row, limits_val, policy_val)
+
+        toks_used = row["tokens_used"]
+        cost_used = row["cost_usd"]
+        el_ms = row["elapsed_ms"]
+        if isinstance(toks_used, bool) or not isinstance(toks_used, int) or toks_used < 0 or toks_used > SQLITE_MAX_INT:
+            raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid tokens_used={toks_used!r}")
+        if isinstance(cost_used, bool) or not isinstance(cost_used, (int, float)) or not math.isfinite(float(cost_used)) or float(cost_used) < 0:
+            raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid cost_usd={cost_used!r}")
+        if isinstance(el_ms, bool) or not isinstance(el_ms, int) or el_ms < 0 or el_ms > SQLITE_MAX_INT:
+            raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid elapsed_ms={el_ms!r}")
+        res_cnt = row["resumed_count"]
+        if isinstance(res_cnt, bool) or not isinstance(res_cnt, int) or res_cnt < 0 or res_cnt > SQLITE_MAX_INT:
+            raise RuntimeError(f"corrupted ledger in run {row['run_id']}: invalid resumed_count={res_cnt!r}")
+
+        return {
+            "schema_version": row["schema_version"],
+            "run_id": row["run_id"],
+            "db_path": str(self.db_path),
+            "mode": row["mode"],
+            "repo": row["repo"],
+            "base_branch": row["base_branch"],
+            "pre_merge_sha": row["pre_merge_sha"],
+            "candidate_sha": row["candidate_sha"],
+            "promoted_sha": row["promoted_sha"],
+            "final_sha": row["final_sha"],
+            "modules": modules_val,
+            "query": row["query"],
+            "status": row["status"],
+            "current_stage": row["current_stage"],
+            "completed_stages": stages,
+            "worktrees": worktrees_val,
+            "integration_worktree": integ_wt_val,
+            "capability_discovery": cap_disc_val,
+            "usage": {"tokens": toks_used, "cost_usd": float(cost_used)},
+            "elapsed_ms": el_ms,
+            "limits": limits_val,
+            "policy": policy_val,
+            "resumed_count": row["resumed_count"],
+            "merge_conflicts": mc_val,
+            "rollback": rb_val,
+            "error": row["error"],
+            "started_at": row["started_at"],
+            "updated_at": row["updated_at"],
+        }
 
     def has_audit_event(self, run_id: str, stage: str, event: str, head: str | None = None) -> bool:
         stage_safe = safe_utf8_text(stage)

@@ -14,6 +14,7 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from .adapters import CODEX, SHELL
 from .sandbox import ExecutionPolicy, LocalWorktreeBackend
 from .guards import child_environment
 from .util import SQLITE_MAX_INT
@@ -306,15 +307,12 @@ def _drain(stream, sink, is_stderr, acc, acc_lock, stream_stats):
                 except (OverflowError, ValueError, decimal.InvalidOperation):
                     acc["parse_error"] = acc["parse_error"] or "cost_usd overflow (non-finite sum)"
                 _merge_rejections(acc, local_acc)
-                if local_acc.get("approve") and not acc["approve"]:
-                    acc["approve"] = local_acc["approve"]
-                if local_acc.get("saw_agent_message"):
-                    if is_stderr:
-                        acc["saw_agent_message_stderr"] = True
-                        acc["last_agent_message_approve_stderr"] = local_acc.get("last_agent_message_approve")
-                    else:
-                        acc["saw_agent_message_stdout"] = True
-                        acc["last_agent_message_approve_stdout"] = local_acc.get("last_agent_message_approve")
+                if not is_stderr:
+                    acc["approve"] = local_acc.get("approve")
+                    if "provider_duration_ms" in local_acc:
+                        acc["provider_duration_ms"] = local_acc["provider_duration_ms"]
+                    acc["saw_agent_message_stdout"] = local_acc.get("saw_agent_message")
+                    acc["last_agent_message_approve_stdout"] = local_acc.get("last_agent_message_approve")
                 if local_acc.get("parse_error") and not acc["parse_error"]:
                     acc["parse_error"] = local_acc["parse_error"]
                 if local_acc.get("malformed_verdict") and not acc["malformed_verdict"]:
@@ -370,8 +368,6 @@ def _capture_process(proc, proc_tag, proc_registry, pipe_inos, start, timeout_se
         "approve": None,
         "saw_agent_message_stdout": False,
         "last_agent_message_approve_stdout": None,
-        "saw_agent_message_stderr": False,
-        "last_agent_message_approve_stderr": None,
         "malformed_verdict": None,
         "parse_error": None,
         "drain_error": None,
@@ -424,6 +420,8 @@ def _capture_process(proc, proc_tag, proc_registry, pipe_inos, start, timeout_se
             proc_registry.remove(proc.pid)
         if stream_stats is not None:
             with acc_lock:
+                if "provider_duration_ms" in acc:
+                    stream_stats["provider_duration_ms"] = acc["provider_duration_ms"]
                 stream_stats["tokens"] = acc["tokens"]
                 stream_stats["token_overflow"] = acc["token_overflow"]
                 stream_stats["cost_usd"] = acc["cost_usd"]
@@ -431,12 +429,8 @@ def _capture_process(proc, proc_tag, proc_registry, pipe_inos, start, timeout_se
                 stream_stats["reject"] = acc["reject"] or acc.get("turn_error")
                 stream_stats["approve"] = acc["approve"]
                 stream_stats["stdout_agent_approve"] = acc["last_agent_message_approve_stdout"]
-                stream_stats["saw_agent_message"] = acc["saw_agent_message_stdout"] or acc["saw_agent_message_stderr"]
-                stream_stats["last_agent_message_approve"] = (
-                    acc["last_agent_message_approve_stdout"]
-                    if acc["saw_agent_message_stdout"]
-                    else acc["last_agent_message_approve_stderr"]
-                )
+                stream_stats["saw_agent_message"] = acc["saw_agent_message_stdout"]
+                stream_stats["last_agent_message_approve"] = acc["last_agent_message_approve_stdout"]
                 stream_stats["malformed_verdict"] = acc["malformed_verdict"]
                 stream_stats["drain_error"] = acc["drain_error"] or acc["parse_error"]
                 stream_stats["stdout_truncated"] = acc["stdout_truncated"]
@@ -468,13 +462,15 @@ def _run_cmd_with_timeout(
     for key in ("NA_LESSONS_PATH", "NA_CLARIFY_CONTRACT", "NA_CLARIFY_SHA256"):
         env.pop(key, None)
     env["_NA_PROC_TAG"] = proc_tag
-    if env_extra:
-        env.update(env_extra)
-    argv = ["/bin/sh", "-c", cmd] if isinstance(cmd, str) else cmd
+    adapter = CODEX if kind == "agent_inference" else SHELL
+    plan = adapter.plan(cmd[:] if isinstance(cmd, list) else cmd, dict(env_extra or {}))
+    if plan.env != (env_extra or {}) or (binary_sha256 and plan.argv != cmd):
+        raise ValueError("adapter changed the authorized environment or pinned command")
+    env.update(plan.env)
     shim = tuple(_SUBREAPER_CMD) if use_subreaper and sys.platform == "linux" else ()
     policy = ExecutionPolicy(kind, binary_sha256, shim, start + timeout_sec, protected)
     try:
-        proc = (backend or LocalWorktreeBackend()).spawn(argv, env, cwd, policy)
+        proc = (backend or LocalWorktreeBackend()).spawn(plan.argv, env, cwd, policy)
     except OSError as exc:
         if stream_stats is not None:
             stream_stats.update(stdout_sha256=hashlib.sha256().hexdigest(), launch_error=True)

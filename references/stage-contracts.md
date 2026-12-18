@@ -2,7 +2,11 @@
 
 `scripts/workflow_runner.py` calls `na_core` to lock the repository, checkpoint stages in SQLite WAL at `.neon-astra/state.db` and integrate commits in a dedicated Git worktree. Use `scripts/verify_workflow_gate.py` with `--route` for routing or `--stage <design|module|optimization|release> --manifest <file> [--repo-root <path>]` for validation.
 
-## v5.0.4-rc admission and recovery (schema 5.0)
+## v5.0.5-rc admission and recovery (schema 5.0)
+
+Shell and Codex adapters prepare argv and environment plans, decode events and report identity, usage and session evidence. Shell strings and literal argv retain distinct checkpoint identities. A fallback chain retains its ordered pair of original commands. Changing the model, prompt or fallback changes the command fingerprint.
+
+A direct Codex invocation requires a valid JSONL stream with one consistent session. Only the last completed `agent_message` on stdout can approve. Tool events, diagnostics and stderr cannot approve. An explicit rejection on either stream blocks approval. Shell actor markers are self-reported. Core binds verified sessions to the pinned executable and configured model, checks builder and reviewer independence, and enforces timeouts and budgets using measured elapsed time. Provider duration is informational. Adapters cannot grant TTY approval or update Git refs.
 
 - `workflow_runner.py init [--output PATH] [--force]` writes a starter. Only explicit `--config PATH` overlays formula defaults. CLI flags take precedence.
 - `--doctor [--json]` reports PASS, WARN, FAIL or UNKNOWN for runtime, storage and backend checks. INIT and RESUME reject detected network filesystems on the worktree, Git common directory, resolved DB or anchor unless `--allow-network-fs` is supplied.
@@ -139,7 +143,6 @@ python3 scripts/workflow_runner.py --repo <repo> --formula evolve --module kerne
 - `baseline` verifies balanced `EVOLVE-BLOCK-START`/`EVOLVE-BLOCK-END` markers, evaluates the seed program's finite `combined_score`, and pins `evaluator.py` SHA-256 in `<repo>/.neon-astra/evolve-state.json`.
 - `run` invokes `openevolve-run` (resolving `PATH` and `~/.local/bin`), independently re-evaluates the best candidate against the pinned evaluator, rejects non-improving candidates without mutating `--program`, and commits only `--program` when `--commit` is set.
 - `verify` runs read-only during QA to confirm `evaluator.py` is unchanged and the integrated candidate strictly improves over baseline. On promotion, `.neon-astra/pr-evidence-<run_id>.md` automatically records the baseline-to-best delta.
-
 
 ## Trust boundaries
 

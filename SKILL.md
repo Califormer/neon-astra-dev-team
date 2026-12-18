@@ -2,11 +2,13 @@
 name: neon-astra-dev-team
 description: Pair Gemini 4 Neon (High) with local Codex CLI GPT-6.3 Astra for multi-model design, parallel Git worktrees, independent review and up to three optimization rounds. Use for Neon + Astra workflows or Architect/Dev/Reviewer routing. Exclude single-file edits, pure Q&A, standalone prompt rewriting and single-session Astra guardrails.
 ---
-# Neon + Astra Dev Team (v5.0.4-rc)
+# Neon + Astra Dev Team (v5.0.5-rc)
 
-In v5.0.4-rc, `scripts/workflow_runner.py` uses `na_core` for repository locking, SQLite WAL checkpoints, budgets and Git recovery. Neon runs in this Gemini session; Astra runs via local Codex CLI. Reserve approval for the operator. Same-user execution cannot enforce that separation.
+In v5.0.5-rc, `scripts/workflow_runner.py` uses `na_core` for repository locking, SQLite WAL checkpoints, budgets and Git recovery. Neon runs in this Gemini session; Astra runs via local Codex CLI. Reserve approval for the operator. Same-user execution cannot enforce that separation.
 
 ## Run the workflow
+
+Use the built-in Shell or Codex adapter with the existing command, fallback or Codex prompt flags. Emit the review verdict on stdout. For Codex, put it in the final completed assistant message. Keep execution, trust checks, independent review, TTY approval and Git promotion in core. Schema 5.0 checkpoints retain their command fingerprints.
 
 1. **Prepare.** Pass `--formula` (`feature`, `bugfix`, `refactor`, `evolve`, or a TOML/JSON path) for defaults; config and CLI flags override it. Optional `--sync-main` fast-forwards a clean base on fresh runs. Optional `--clarify-cmd` and `--clarify-contract` pin agreed requirements before DESIGN/BASELINE.
 2. **Design.** Neon (High) drafts `DESIGN.md` with ownership, constraints and measurable tests. Astra (High) audits read-only. Neon resolves blockers and locks the design (approval required to reopen). Use Persistent only with numbered criteria.

@@ -692,6 +692,94 @@ def validate_design(data: dict[str, Any], repo_root: Path | None = None, **audit
     return failures
 
 
+def _validate_path_list(items: Any, label: str, failures: list[str]) -> list[str] | None:
+    if not isinstance(items, list) or not items:
+        failures.append(f"{label} must be a non-empty list of file path strings")
+        return None
+    valid_items: list[str] = []
+    ok = True
+    for i_idx, item in enumerate(items):
+        v = _validate_path_value(item, f"{label}[{i_idx}]", failures)
+        if not v:
+            ok = False
+        else:
+            valid_items.append(v)
+    return valid_items if ok else None
+
+
+def _check_peer_worktrees(data, repo_root, wt_raw, wt_norm, exec_mode, base_sha, allowed_exact, seen_actual_files, failures):
+    peers = data.get("peer_worktrees")
+    if exec_mode == "ultra" and peers is None:
+        failures.append("ultra execution_mode requires a non-empty peer_worktrees list to verify disjointness")
+    elif peers is not None:
+        if not isinstance(peers, list) or (exec_mode == "ultra" and len(peers) == 0):
+            failures.append("peer_worktrees must be a non-empty list of peer worktree descriptors")
+        else:
+            try:
+                primary_key = (
+                    resolve_under_root(repo_root, wt_raw).resolve().as_posix()
+                    if (repo_root is not None and wt_raw)
+                    else wt_norm
+                )
+            except (OSError, RuntimeError) as exc:
+                failures.append(f"cannot resolve worktree_path ({wt_raw}): {exc}")
+                primary_key = ""
+            seen_paths = {primary_key} if primary_key else set()
+            seen_files = set(allowed_exact)
+            for idx, peer in enumerate(peers):
+                if not isinstance(peer, dict):
+                    failures.append(f"peer_worktrees[{idx}] must be an object")
+                    continue
+                p_wt_raw = _validate_path_value(peer.get("worktree_path"), f"peer_worktrees[{idx}].worktree_path", failures)
+                p_wt_dir: Path | None = None
+                if p_wt_raw:
+                    try:
+                        p_key = (
+                            resolve_under_root(repo_root, p_wt_raw).resolve().as_posix()
+                            if repo_root is not None
+                            else normalize_git_path(p_wt_raw)
+                        )
+                    except (OSError, RuntimeError) as exc:
+                        failures.append(f"cannot resolve peer_worktrees[{idx}].worktree_path ({p_wt_raw}): {exc}")
+                        continue
+                    wt_overlap = _path_overlaps(seen_paths, {p_key})
+                    if wt_overlap:
+                        failures.append(f"parallel worktree path collision or nesting detected: {p_wt_raw}")
+                    else:
+                        seen_paths.add(p_key)
+                    if repo_root is not None:
+                        p_wt_dir = check_worktree_dir(repo_root, p_wt_raw, failures)
+                p_files_clean = _validate_path_list(peer.get("allowed_files"), f"peer_worktrees[{idx}].allowed_files", failures)
+                p_set: set[str] = set()
+                if p_files_clean is not None:
+                    p_set = {normalize_git_path(item) for item in p_files_clean}
+                    overlap = _path_overlaps(seen_files, p_set)
+                    if overlap:
+                        failures.append(
+                            f"parallel worktree allowed_files overlap detected: {', '.join(overlap)}"
+                        )
+                    seen_files |= p_set
+                if repo_root is not None and p_wt_dir is not None:
+                    p_base_sha = parse_optional_non_empty_str(peer, "base_sha", failures) or base_sha
+                    p_git_files = _git_changed_files(repo_root, p_wt_dir, p_base_sha, failures)
+                    if p_git_files is not None:
+                        p_actual_norm = {normalize_git_path(f) for f in p_git_files}
+                        if p_set:
+                            p_out = sorted(
+                                _display_git_path(f) for f in p_git_files if normalize_git_path(f) not in p_set
+                            )
+                            if p_out:
+                                failures.append(
+                                    f"peer_worktrees[{idx}] git diff scope creep outside allowed_files: {', '.join(p_out)}"
+                                )
+                        actual_overlap = _path_overlaps(seen_actual_files, p_actual_norm)
+                        if actual_overlap:
+                            failures.append(
+                                f"peer_worktrees[{idx}] actual modified files overlap detected: {', '.join(_display_git_path(x) for x in actual_overlap)}"
+                            )
+                        seen_actual_files |= p_actual_norm
+
+
 def validate_module(data: dict[str, Any], repo_root: Path | None = None, **audit_options) -> list[str]:
     failures: list[str] = []
     check_stage_match(data, "module", failures)
@@ -720,21 +808,8 @@ def validate_module(data: dict[str, Any], repo_root: Path | None = None, **audit
 
     allowed_raw = data.get("allowed_files")
     modified_raw = data.get("modified_files")
-    def _validate_path_list(items: Any, label: str) -> list[str] | None:
-        if not isinstance(items, list) or not items:
-            failures.append(f"{label} must be a non-empty list of file path strings")
-            return None
-        valid_items: list[str] = []
-        ok = True
-        for i_idx, item in enumerate(items):
-            v = _validate_path_value(item, f"{label}[{i_idx}]", failures)
-            if not v:
-                ok = False
-            else:
-                valid_items.append(v)
-        return valid_items if ok else None
 
-    allowed_clean = _validate_path_list(allowed_raw, "allowed_files")
+    allowed_clean = _validate_path_list(allowed_raw, "allowed_files", failures)
     if allowed_clean is None:
         allowed_norm: set[str] = set()
         allowed_exact: set[str] = set()
@@ -742,7 +817,7 @@ def validate_module(data: dict[str, Any], repo_root: Path | None = None, **audit
         allowed_norm = {normalize_rel_path(item) for item in allowed_clean}
         allowed_exact = {normalize_git_path(item) for item in allowed_clean}
 
-    modified_clean = _validate_path_list(modified_raw, "modified_files")
+    modified_clean = _validate_path_list(modified_raw, "modified_files", failures)
     modified = modified_clean if modified_clean is not None else []
 
     out_of_scope = sorted(f for f in modified if normalize_git_path(f) not in allowed_exact)
@@ -795,77 +870,9 @@ def validate_module(data: dict[str, Any], repo_root: Path | None = None, **audit
                         failures.append(f"modified_files does not match actual git changes ({'; '.join(parts)})")
                 seen_actual_files |= actual_set
 
-    peers = data.get("peer_worktrees")
-    if exec_mode == "ultra" and peers is None:
-        failures.append("ultra execution_mode requires a non-empty peer_worktrees list to verify disjointness")
-    elif peers is not None:
-        if not isinstance(peers, list) or (exec_mode == "ultra" and len(peers) == 0):
-            failures.append("peer_worktrees must be a non-empty list of peer worktree descriptors")
-        else:
-            try:
-                primary_key = (
-                    resolve_under_root(repo_root, wt_raw).resolve().as_posix()
-                    if (repo_root is not None and wt_raw)
-                    else wt_norm
-                )
-            except (OSError, RuntimeError) as exc:
-                failures.append(f"cannot resolve worktree_path ({wt_raw}): {exc}")
-                primary_key = ""
-            seen_paths = {primary_key} if primary_key else set()
-            seen_files = set(allowed_exact)
-            for idx, peer in enumerate(peers):
-                if not isinstance(peer, dict):
-                    failures.append(f"peer_worktrees[{idx}] must be an object")
-                    continue
-                p_wt_raw = _validate_path_value(peer.get("worktree_path"), f"peer_worktrees[{idx}].worktree_path", failures)
-                p_wt_dir: Path | None = None
-                if p_wt_raw:
-                    try:
-                        p_key = (
-                            resolve_under_root(repo_root, p_wt_raw).resolve().as_posix()
-                            if repo_root is not None
-                            else normalize_git_path(p_wt_raw)
-                        )
-                    except (OSError, RuntimeError) as exc:
-                        failures.append(f"cannot resolve peer_worktrees[{idx}].worktree_path ({p_wt_raw}): {exc}")
-                        continue
-                    wt_overlap = _path_overlaps(seen_paths, {p_key})
-                    if wt_overlap:
-                        failures.append(f"parallel worktree path collision or nesting detected: {p_wt_raw}")
-                    else:
-                        seen_paths.add(p_key)
-                    if repo_root is not None:
-                        p_wt_dir = check_worktree_dir(repo_root, p_wt_raw, failures)
-                p_files_clean = _validate_path_list(peer.get("allowed_files"), f"peer_worktrees[{idx}].allowed_files")
-                p_set: set[str] = set()
-                if p_files_clean is not None:
-                    p_set = {normalize_git_path(item) for item in p_files_clean}
-                    overlap = _path_overlaps(seen_files, p_set)
-                    if overlap:
-                        failures.append(
-                            f"parallel worktree allowed_files overlap detected: {', '.join(overlap)}"
-                        )
-                    seen_files |= p_set
-                if repo_root is not None and p_wt_dir is not None:
-                    p_base_sha = parse_optional_non_empty_str(peer, "base_sha", failures) or base_sha
-                    p_git_files = _git_changed_files(repo_root, p_wt_dir, p_base_sha, failures)
-                    if p_git_files is not None:
-                        p_actual_norm = {normalize_git_path(f) for f in p_git_files}
-                        if p_set:
-                            p_out = sorted(
-                                _display_git_path(f) for f in p_git_files if normalize_git_path(f) not in p_set
-                            )
-                            if p_out:
-                                failures.append(
-                                    f"peer_worktrees[{idx}] git diff scope creep outside allowed_files: {', '.join(p_out)}"
-                                )
-                        actual_overlap = _path_overlaps(seen_actual_files, p_actual_norm)
-                        if actual_overlap:
-                            failures.append(
-                                f"peer_worktrees[{idx}] actual modified files overlap detected: {', '.join(_display_git_path(x) for x in actual_overlap)}"
-                            )
-                        seen_actual_files |= p_actual_norm
-
+    _check_peer_worktrees(
+        data, repo_root, wt_raw, wt_norm, exec_mode, base_sha, allowed_exact, seen_actual_files, failures,
+    )
     validate_capability_discovery(data, failures)
     return failures
 
