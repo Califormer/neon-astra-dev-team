@@ -1,0 +1,34 @@
+{
+  "recommended_threshold": 0.42,
+  "should_trigger": [
+    {"text": "Use the Gemini 4 Neon + GPT-6.3 Astra dev team workflow to build this service with worktree isolation and dual review.", "family": "explicit_workflow"},
+    {"text": "用 Neon + Astra 双模型研发团队工作流来推进这个多模块项目，先设计审查再 worktree 分阶段开发最后双重验收。", "family": "zh_explicit_workflow"},
+    {"text": "Organize Architect (Neon High), Developer (Astra High), and Senior Reviewer (Astra xhigh) roles with checks and balances for our backend refactor.", "family": "role_routing"},
+    {"text": "帮我按架构师 Neon + 程序员 Astra + 高级审查员 Astra xhigh 的制衡流程拆解并验收这个功能。", "family": "zh_role_routing"},
+    {"text": "Generate a parameterized Neon + Astra team orchestration prompt with worktree isolation and dual acceptance gates.", "family": "prompt_template"},
+    {"text": "Set up a Neon High design-before-code and Astra High Pi Agent worktree coding pipeline with Astra xhigh final review.", "family": "pi_agent_pipeline"},
+    {"text": "不要让一个 AI 包办整个项目，用 Neon 做架构和初验、Astra 做隔离开发和 xhigh 深度审查。", "family": "zh_checks_balances"},
+    {"text": "Run Stage 1 design audit, Stage 2 scoped worktree build, and Stage 3 dual acceptance using Neon and Astra.", "family": "stage_execution"},
+    {"text": "Use Neon + Astra dev team with Ultra parallel worktrees, a Red-Team reviewer, and DoD-gated Persistent mode for this multi-module service.", "family": "ultra_persistent_team"},
+    {"text": "用 Neon + Astra 全自动智能研发团队工作流，自动识别仓库并按推理强度分级（Medium/High/xhigh/Persistent）推进到发布复盘。", "family": "zh_autopilot_tiered_team"},
+    {"text": "Run the Neon + Astra 3-round optimization loop on our codebase: Round 1 redundancy cleanup, Round 2 perf/UX polish, Round 3 Astra xhigh audit.", "family": "optimization_loop_en"},
+    {"text": "用 Neon + Astra 工作流启动三轮自主优化 Loop，先建基线再做冗余清理、性能/UX 优化和第三轮独立审查回归。", "family": "zh_optimization_loop"}
+  ],
+  "should_not_trigger": [
+    {"text": "Fix a typo on line 14 of README.md.", "family": "single_file_edit"},
+    {"text": "Explain how git worktree works in 3 sentences.", "family": "pure_qa"},
+    {"text": "帮我把这段英文技术博客翻译成中文并总结要点。", "family": "translation_summary"},
+    {"text": "Write a SQL query to count active users by day.", "family": "one_off_code"},
+    {"text": "What is the difference between TCP and UDP?", "family": "general_qa"},
+    {"text": "把这个函数重命名一下，只改这一行就行。", "family": "single_line_edit"}
+  ],
+  "near_neighbor": [
+    {"text": "用 swarm 蜂巢推进这个项目，让 Gemini 4 编码、Claude Opus 5.5 跨家族严审。", "family": "claude_swarm_neighbor"},
+    {"text": "Optimize this customer support system prompt and generate a promptfoo eval suite.", "family": "prompt_optimizer_neighbor"},
+    {"text": "Run a standalone code review on this single pull request diff.", "family": "standalone_review_neighbor"},
+    {"text": "Create a git worktree for branch feat/login and clean up old worktrees.", "family": "worktree_only_neighbor"},
+    {"text": "Apply astra-6-3-guardrails to prevent sycophantic flipping in my single Codex CLI session.", "family": "astra_guardrails_neighbor"},
+    {"text": "Write a standalone PRD and capability map using spec-driven-development.", "family": "spec_only_neighbor"},
+    {"text": "帮我审查并精简我目前在 ChatGPT 里使用的个人自定义指令，删除过时提示词。", "family": "standalone_instruction_prune"}
+  ]
+}

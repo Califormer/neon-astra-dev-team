@@ -1,0 +1,25 @@
+{
+  "name": "neon-astra-dev-team",
+  "version": "5.0.2",
+  "schema_version": "5.0",
+  "owner": "neon-astra-dev-team maintainers",
+  "updated_at": "2026-12-18",
+  "review_cadence": "quarterly",
+  "status": "active",
+  "maturity_tier": "rc",
+  "lifecycle_stage": "release-candidate",
+  "context_budget_tier": "production",
+  "skill_archetype": "workflow-orchestrator",
+  "target_platforms": [
+    "gemini",
+    "codex",
+    "claude-code"
+  ],
+  "factory_components": [
+    "formulas",
+    "references",
+    "scripts",
+    "evals",
+    "tests"
+  ]
+}

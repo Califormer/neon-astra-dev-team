@@ -1,0 +1,11 @@
+description: "Neon + Astra v5.0 offline workflow runner smoke"
+prompts:
+  - "Run the local Git and SQLite acceptance suite."
+providers:
+  - id: file://runner_smoke.py
+    label: workflow-runner-v5.0
+tests:
+  - description: "All 24 live runner cases pass"
+    assert:
+      - type: equals
+        value: "PASS 24/24"

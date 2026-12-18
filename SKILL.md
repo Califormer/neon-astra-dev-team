@@ -1,0 +1,26 @@
+---
+name: neon-astra-dev-team
+description: Pair Gemini 4 Neon (High) with local Codex CLI GPT-6.3 Astra for multi-model design, parallel Git worktrees, independent review and up to three optimization rounds. Use for Neon + Astra workflows or Architect/Dev/Reviewer routing. Exclude single-file edits, pure Q&A, standalone prompt rewriting and single-session Astra guardrails.
+---
+# Neon + Astra Dev Team (v5.0)
+
+In v5.0.2, `scripts/workflow_runner.py` uses `na_core` for repository locking, SQLite WAL checkpoints, budgets and Git recovery. Neon runs in this Gemini session; Astra runs via local Codex CLI. Reserve approval for the operator. Same-user execution cannot enforce that separation.
+
+## Run the workflow
+
+1. **Prepare.** Pass `--formula` (`feature`, `bugfix`, `refactor`, `evolve`, or a TOML/JSON path) for defaults; config and CLI flags override it. Optional `--sync-main` fast-forwards a clean base on fresh runs. Optional `--clarify-cmd` and `--clarify-contract` pin agreed requirements before DESIGN/BASELINE.
+2. **Design.** Neon (High) drafts `DESIGN.md` with ownership, constraints and measurable tests. Astra (High) audits read-only. Neon resolves blockers and locks the design (approval required to reopen). Use Persistent only with numbered criteria.
+3. **Build.** Pre-declare ownership before starting with repeated `--module-claim api=src/api/` flags or a `module_claims` map. Give Astra (Medium/High) one worktree per `--module`. Untrusted child stages must never write directly to `state.db`. Each commit is checked against other modules' claims; `--enforce-claims` requires ownership of every changed file. Integrate clean commits and stop on conflicts.
+4. **Verify.** Use `--lint-cmd` for an optional blocking lint gate. Supply `--test-cmd` before promotion (unless `--allow-untested-promote`), then optional `--qa-cmd`. Review the same candidate read-only with Neon (High), adding Astra (Xhigh) for core changes; return `BLOCKED` (with trigger/impact) or `PASS`. Use `--require-distinct-reviewer` for reviewer identity, or `--require-verified-provenance` to require trusted `codex exec --json` on every BUILD and REVIEW with a distinct reviewer session.
+   Unpinned Codex never earns `verified_cli_json`. With `--require-verified-provenance`, supply `--trusted-codex-bin` or `--trusted-codex-sha256` (or config equivalents). Every supplied pin must match. The recorded model comes from operator `-m` or `config.toml`. JSONL provides no cryptographic model attestation.
+5. **Recover or release.** Allow one failover on error/timeout (`--fallback-dev-cmd` before commit; `--fallback-review-cmd` only on an unchanged candidate without rejection). Inspect with `workflow_report.py status|html`, recover with `--resume ID`, promote locally via CAS, roll back on failed deploy checks and stop after three failed fix rounds.
+
+## Operator controls
+
+- Choose a v5 JSON formula or v4 defaults. Repeat the same formula on resume. Transition limits stay finite when `--max-iterations 0` is set.
+- Use `--sandbox-backend bubblewrap` or `--sandbox-backend docker --docker-image IMAGE` for offline checks. Local worktrees share host networking. Linux binary pins cover the executable snapshot. Interpreter dependencies remain separate.
+- Set `--protected-branches`, `--protected-paths`, `--max-diff-files` or `--max-diff-bytes` for review before promotion. For `AWAITING_APPROVAL`, show the brief to the operator and stop. The operator inspects the candidate and runs `--resume RUN_ID --approve-checkpoint CHECKPOINT_ID` interactively. Never emulate confirmation. OS-level separation requires a dedicated agent account with `OsUserBackend`.
+- Jev receives a limited summary by default. Enable `--jev-send-code` only with authorization for the destination. Untrusted data markers are delimiters. Only the runner's gates decide promotion.
+- Resume after an interrupted Git transition to reconcile the journal. Investigate ref divergence and external effects manually. See [execution and recovery](README.md) for details.
+
+For keyed audits, use at least 32 raw bytes in a 0600 key file. Pass `--audit-hmac-key-file` and `--audit-anchor-file` to runner and verifier. Both modes default off. Use `--fix-loop-mode shadow` for local observation or `enforce` for bounded repair. Jev uses a separate `--jev-mode` and requires an explicit endpoint. Use `--db` to keep the ledger outside worktrees; the tamper seal and audit hash chain detect mutations after steps and at the gate (use separate OS users for hard isolation). Keep edits minimal, validate inputs, reuse unchanged verification and get approval before publishing, spending or deploying. Mount <= 3 MCPs via `scripts/workflow_mount.py`, unmount after use and never persist secrets. For scored evolution, pair `--formula evolve` with `scripts/evolve_adapter.py` (`baseline` -> `run --commit` -> read-only `verify`). See `references/stage-contracts.md`, `references/orchestration-prompt.md` and `scripts/verify_workflow_gate.py`.

@@ -1,0 +1,21 @@
+interface:
+  display_name: "Neon + Astra Dev Team"
+  short_description: "Autonomous 3-stage checks-and-balances & 3-round optimization workflow pairing Neon (High) with auto-tiered Astra."
+  default_prompt: "Run the autonomous Neon + Astra dev team workflow (or 3-round optimization loop) with smart routing, worktree isolation, dual review, and retro."
+compatibility:
+  canonical_format: "agent-skill-v1"
+  adapter_targets:
+    - "gemini"
+    - "codex"
+  activation:
+    mode: "intent"
+  execution:
+    context: "inline"
+    shell: "bash"
+  trust:
+    source_tier: "local"
+    remote_inline_execution: "forbid"
+    remote_metadata_policy: "read-only"
+  degradation:
+    gemini: "Run scripts/verify_workflow_gate.py (--route / --stage); load references/orchestration-prompt.md."
+    codex: "Run scripts/verify_workflow_gate.py with git worktree and auto-routed Astra tiers."

@@ -1,0 +1,19 @@
+# Changelog
+
+## 5.0.2-rc · 2026-12-18
+
+- Declared the setuptools build backend and used MIT license metadata compatible with setuptools 68 and 77+. Documented how to run the skill from a checkout.
+- Git tests now check whether the host honors repository configuration and reference transaction hooks before relying on them.
+- Extended outbound redaction to standalone 64-character hex values and long digit sequences in quoted or assigned values.
+- This remains a release candidate until real Codex + Gemini integration runs across multiple repositories are logged.
+
+## 5.0.1-rc · 2026-12-18
+
+- Standalone workflow gates check core sources and report when the optional tool library is absent. Explicit library paths are validated.
+- Status, HTML reports and inspection verify the full audit chain when given a key or anchor. Other reads display `not_verified`.
+- The optional Jev code projection redacts additional high-entropy values. Restricted Git environments can skip local configuration tests.
+- Added MIT licensing, contributor guidance, CI and separate production and OSS bundles. Production retains design history. The ledger schema remains 5.0.
+
+## 5.0.0
+
+- Added bounded workflow graphs, approval checkpoints and journaled Git promotion recovery.

@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "neon-astra-dev-team"
+version = "5.0.2"
+description = "Source-checkout skill for POSIX Git worktree workflows with SQLite checkpoints and audit trails"
+readme = "README.md"
+requires-python = ">=3.11"
+license = {text = "MIT"}
+authors = [{name = "neon-astra-dev-team maintainers"}]
+dependencies = []
+classifiers = [
+    "Operating System :: POSIX",
+    "Programming Language :: Python :: 3 :: Only",
+]
+
+# Run from the checkout. The top-level scripts and formulas packages are not published to PyPI.
+[tool.setuptools]
+packages = ["scripts", "scripts.na_core", "scripts.na_core.stages", "formulas"]
+
+[tool.setuptools.package-data]
+scripts = ["complexity_baseline.json"]
+formulas = ["*.json"]

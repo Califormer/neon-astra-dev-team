@@ -1,0 +1,44 @@
+{
+  "schema_version": "5.0",
+  "defaults": {
+    "mode": "standard",
+    "max_wall_seconds": 900,
+    "step_timeout_seconds": 180,
+    "max_iterations": 10
+  },
+  "graph": {
+    "max_transitions": 256,
+    "edges": [
+      {
+        "from": "INIT",
+        "event": "start",
+        "to": "BUILD"
+      },
+      {
+        "from": "BUILD",
+        "event": "built",
+        "to": "VERIFY"
+      },
+      {
+        "from": "VERIFY",
+        "event": "retry",
+        "to": "BUILD"
+      },
+      {
+        "from": "VERIFY",
+        "event": "recheck",
+        "to": "VERIFY"
+      },
+      {
+        "from": "VERIFY",
+        "event": "passed",
+        "to": "RELEASE"
+      },
+      {
+        "from": "RELEASE",
+        "event": "finished",
+        "to": "DONE"
+      }
+    ]
+  }
+}

@@ -1,0 +1,34 @@
+{
+  "positive_concepts": {
+    "neon_astra_pair": {
+      "weight": 0.45,
+      "phrases": ["neon + astra", "gemini 4 neon", "gpt-6.3 astra", "neon", "astra"]
+    },
+    "role_separation": {
+      "weight": 0.30,
+      "phrases": ["architect", "senior reviewer", "red-team", "checks and balances", "架构师", "高级审查员", "制衡", "双模型研发团队", "研发团队", "dev team", "team orchestration prompt", "不要让一个 ai 包办", "初验", "深度审查", "pi agent", "stage 1", "stage 3", "独立审查"]
+    },
+    "worktree_dual_review": {
+      "weight": 0.25,
+      "phrases": ["worktree", "parallel worktrees", "dual review", "dual acceptance", "双重验收", "设计审查", "分阶段开发", "隔离开发", "design-before-code", "final review", "persistent mode", "推理强度分级", "发布复盘", "全自动智能研发团队", "3-round optimization loop", "三轮自主优化 loop"]
+    }
+  },
+  "negative_concepts": {
+    "single_file_or_qa": {
+      "weight": 0.65,
+      "exclusive": true,
+      "phrases": ["typo", "explain how", "翻译", "总结要点", "sql query", "difference between", "只改这一行"]
+    },
+    "claude_swarm": {
+      "weight": 0.70,
+      "exclusive": true,
+      "phrases": ["swarm", "蜂巢", "claude opus", "claude sonnet"]
+    },
+    "standalone_neighbor_skills": {
+      "weight": 0.70,
+      "exclusive": true,
+      "phrases": ["promptfoo", "customer support system prompt", "standalone code review", "single pull request", "clean up old worktrees", "astra-6-3-guardrails", "sycophantic flipping", "spec-driven-development", "standalone prd", "个人自定义指令", "过时提示词"]
+    }
+  },
+  "fallback_positive_concepts": ["neon_astra_pair", "role_separation", "worktree_dual_review"]
+}

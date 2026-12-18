@@ -1,0 +1,50 @@
+name: CI
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.11", "3.12"]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Check standalone sources as a regular user
+        run: |
+          test "$(id -u)" -ne 0
+          python3 -B scripts/verify_workflow_gate.py --self-test
+      - name: Full suite including Linux executable pinning
+        if: runner.os == 'Linux'
+        run: python3 -B -m unittest discover -s tests
+      - name: POSIX workflow, reporting, packaging and gate tests
+        if: runner.os == 'macOS'
+        run: |
+          for suite in helpers package_release v4_stage3 verify_workflow_gate; do
+            python3 -B -m unittest discover -s tests -p "test_${suite}.py"
+          done
+
+  privileged-sandbox:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Exercise identity separation and network isolation
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+          sudo "$(command -v python3)" -I -B tests/privileged_sandbox.py
