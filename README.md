@@ -1,5 +1,7 @@
 # Neon + Astra Dev Team 5.0.2 RC
 
+English | [简体中文](README.zh-CN.md)
+
 Build in isolated Git worktrees, test the integrated candidate and require a review verdict before local promotion. SQLite checkpoints let you inspect progress and resume interrupted runs. The core uses only the Python standard library. It requires POSIX, Python 3.11+, SQLite 3.35+ and Git.
 
 **Neon** (Architect), **Astra** (Builder/Implementer) and **Reviewer** are pluggable roles. The architect defines the design and acceptance criteria, the builder commits changes and the reviewer checks the candidate read-only. Any CLI or shell agent that follows the [stage contracts](references/stage-contracts.md) can fill a role. Direct Codex integration, Jev and the companion tool library are optional.
