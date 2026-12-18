@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "neon-astra-dev-team"
-version = "5.0.3-rc"
+version = "5.0.4-rc"
 description = "Source-checkout skill for POSIX Git worktree workflows with SQLite checkpoints and audit trails"
 readme = "README.md"
 requires-python = ">=3.11"

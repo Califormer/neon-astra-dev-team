@@ -52,7 +52,7 @@ def _options(table: dict[str, Any]) -> dict[str, Any]:
         elif name == "modules":
             valid = isinstance(value, list) and all(isinstance(m, str) for m in value)
         elif name in {
-            "jev_send_code", "allow_noop_stages", "allow_untested_promote", "keep_worktrees", "sync_main",
+            "require_sandbox", "allow_network_fs", "jev_send_code", "allow_noop_stages", "allow_untested_promote", "keep_worktrees", "sync_main",
             "enforce_claims", "require_distinct_reviewer", "require_verified_provenance",
         }:
             valid = isinstance(value, bool)
@@ -192,7 +192,9 @@ class WorkflowRunConfig:
     lint_cmd: str | list[str] | None
     distilled_rules: str | Path | None
     allow_env: str
-    sandbox_backend: str
+    sandbox_backend: str | None
+    require_sandbox: bool
+    allow_network_fs: bool
     docker_image: str | None
     sandbox_user: str | None
     repo_path: Path
@@ -233,3 +235,18 @@ class WorkflowRunConfig:
     budget: BudgetConfig
     fix_loop: FixLoopConfig
     jev: JevConfig
+
+
+def write_starter(path: Path, force: bool = False) -> None:
+    with path.expanduser().open("w" if force else "x", encoding="utf-8") as target:
+        target.write("""# Review commands before passing this file with --config.
+# Formula defaults apply first. CLI options override this file.
+[defaults]
+mode = "standard"
+sandbox_backend = "auto"  # Prefer Bubblewrap, then configured local Docker image.
+# docker_image = "my-local-checks:latest"
+require_sandbox = false  # Require isolated verification, including deploy checks.
+# Replace these examples with commands for this repository.
+# test_cmd = "python3 -m unittest discover -s tests"
+# lint_cmd = "python3 -m compileall -q src"
+""")

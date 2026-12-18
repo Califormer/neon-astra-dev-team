@@ -23,8 +23,10 @@ from pathlib import Path
 from typing import Any
 
 if __package__:
+    from .na_core.backup import backup
     from .na_core.ledger import StateStore, load_audit_key
 else:
+    from na_core.backup import backup
     from na_core.ledger import StateStore, load_audit_key
 
 
@@ -159,6 +161,14 @@ def status(args: argparse.Namespace) -> None:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="action", required=True)
+    cmd = commands.add_parser("backup", help="Create a verified online SQLite backup")
+    cmd.add_argument("--db", "--state-db", type=Path, required=True)
+    cmd.add_argument("--output", type=Path, required=True)
+    cmd.add_argument("--anchor-path", "--audit-anchor-file", type=Path)
+    cmd.add_argument("--anchor-output", type=Path)
+    cmd.add_argument("--audit-hmac-key-file", type=Path)
+    cmd.add_argument("--verify", action="store_true", help="Report successful mandatory integrity and audit checks")
+    cmd.set_defaults(run_id=None)
     for name in ("status", "html", "pause", "take-over", "resume", "repair-anchor", "claim", "claims", "notice", "notices"):
         cmd = commands.add_parser(name)
         cmd.add_argument("--state-db", type=Path, required=True)
@@ -196,6 +206,11 @@ def main(argv: list[str] | None = None) -> int:
     if args.run_id is not None and not args.run_id.strip():
         parser.error("--run-id must be non-empty")
     try:
+        if args.action == "backup":
+            backup(args.db, args.output, args.anchor_path, args.anchor_output, args.audit_hmac_key_file)
+            if args.verify:
+                print(f"Verified integrity and audit chains for {args.output}")
+            return 0
         if args.action == "status":
             if not math.isfinite(args.interval) or args.interval < 0:
                 parser.error("--interval must be finite and non-negative")

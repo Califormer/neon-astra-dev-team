@@ -128,17 +128,22 @@ def _tool(name):
     return path
 
 
+def bubblewrap_command():
+    cmd = [_tool("bwrap"), "--die-with-parent", "--unshare-all", "--unshare-net", "--cap-drop", "ALL",
+           "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
+    for path in ("/usr", "/lib", "/lib64", "/bin"):
+        if Path(path).exists():
+            cmd.extend(["--ro-bind", path, path])
+    return cmd
+
+
 class BubblewrapBackend(SandboxBackend):
     capabilities = Capabilities("linux", "same", "snapshot", "offline")
 
     def prepare(self, argv, env, cwd, policy, resources):
         if policy.kind != "verification_cmd" or policy.binary_sha256:
             raise OSError("isolated verification only")
-        cmd = [_tool("bwrap"), "--die-with-parent", "--unshare-all", "--unshare-net", "--cap-drop", "ALL",
-               "--proc", "/proc", "--dev", "/dev", "--tmpfs", "/tmp"]
-        for path in ("/usr", "/lib", "/lib64", "/bin"):
-            if Path(path).exists():
-                cmd.extend(["--ro-bind", path, path])
+        cmd = bubblewrap_command()
         root = _export(cwd, resources, policy)
         cmd.extend(["--ro-bind", str(root), "/work", "--chdir", "/work", "--"])
         return cmd + argv, {"PATH": "/usr/bin:/bin", "HOME": "/tmp"}, {}
@@ -177,12 +182,17 @@ class OsUserBackend(BubblewrapBackend):
     capabilities = Capabilities("linux", "separate", "snapshot for verification", "offline for verification")
 
     def __init__(self, user):
+        self.account = self.lookup_account(user)
+
+    @staticmethod
+    def lookup_account(user):
         try:
-            self.account = pwd.getpwnam(user)
+            account = pwd.getpwnam(user)
         except KeyError as exc:
             raise ValueError("unknown sandbox account") from exc
-        if os.geteuid() != 0 or self.account.pw_uid == 0 or self.account.pw_gid == 0:
+        if os.geteuid() != 0 or account.pw_uid == 0 or account.pw_gid == 0:
             raise PermissionError("requires privileged supervisor and dedicated unprivileged account")
+        return account
 
     def prepare(self, argv, env, cwd, policy, resources):
         user = self.account

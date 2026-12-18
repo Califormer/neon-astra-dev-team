@@ -2,9 +2,9 @@
 name: neon-astra-dev-team
 description: Pair Gemini 4 Neon (High) with local Codex CLI GPT-6.3 Astra for multi-model design, parallel Git worktrees, independent review and up to three optimization rounds. Use for Neon + Astra workflows or Architect/Dev/Reviewer routing. Exclude single-file edits, pure Q&A, standalone prompt rewriting and single-session Astra guardrails.
 ---
-# Neon + Astra Dev Team (v5.0.3-rc)
+# Neon + Astra Dev Team (v5.0.4-rc)
 
-In v5.0.3-rc, `scripts/workflow_runner.py` uses `na_core` for repository locking, SQLite WAL checkpoints, budgets and Git recovery. Neon runs in this Gemini session; Astra runs via local Codex CLI. Reserve approval for the operator. Same-user execution cannot enforce that separation.
+In v5.0.4-rc, `scripts/workflow_runner.py` uses `na_core` for repository locking, SQLite WAL checkpoints, budgets and Git recovery. Neon runs in this Gemini session; Astra runs via local Codex CLI. Reserve approval for the operator. Same-user execution cannot enforce that separation.
 
 ## Run the workflow
 
@@ -14,6 +14,14 @@ In v5.0.3-rc, `scripts/workflow_runner.py` uses `na_core` for repository locking
 4. **Verify.** Use `--lint-cmd` for an optional blocking lint gate. Supply `--test-cmd` before promotion (unless `--allow-untested-promote`), then optional `--qa-cmd`. Review the same candidate read-only with Neon (High), adding Astra (Xhigh) for core changes; return `BLOCKED` (with trigger/impact) or `PASS`. Use `--require-distinct-reviewer` for reviewer identity, or `--require-verified-provenance` to require trusted `codex exec --json` on every BUILD and REVIEW with a distinct reviewer session.
    Unpinned Codex never earns `verified_cli_json`. With `--require-verified-provenance`, supply `--trusted-codex-bin` or `--trusted-codex-sha256` (or config equivalents). Every supplied pin must match. The recorded model comes from operator `-m` or `config.toml`. JSONL provides no cryptographic model attestation.
 5. **Recover or release.** Allow one failover on error/timeout (`--fallback-dev-cmd` before commit; `--fallback-review-cmd` only on an unchanged candidate without rejection). Inspect with `workflow_report.py status|html`, recover with `--resume ID`, promote locally via CAS, roll back on failed deploy checks and stop after three failed fix rounds.
+
+## Admission and backup
+
+Generate `neon-astra.toml` with `workflow_runner.py init [--output PATH] [--force]`. Review it before explicitly passing `--config PATH`. Run `--doctor --json` with the intended repo, database and anchor paths. Keep storage local. Only pass `--allow-network-fs` when accepting the recorded locking risk.
+
+Use `--sandbox-backend auto --require-sandbox` for mandatory verification isolation. Inspect `policy.sandbox_posture` before trusting a run. Bubblewrap and Docker cover LINT, TEST, QA and deploy checks. Shell BUILD and REVIEW remain local. Resume checks the pinned backend before further work and allows pending rollback recovery.
+
+Run `workflow_report.py backup --db DB --output SNAPSHOT --verify` with the original HMAC key file when applicable. Add `--anchor-path PATH --anchor-output COPY` for coordinated external anchors. Preserve each verified pair separately from live state.
 
 ## Operator controls
 

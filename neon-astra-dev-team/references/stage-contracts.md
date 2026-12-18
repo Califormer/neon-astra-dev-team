@@ -2,6 +2,14 @@
 
 `scripts/workflow_runner.py` calls `na_core` to lock the repository, checkpoint stages in SQLite WAL at `.neon-astra/state.db` and integrate commits in a dedicated Git worktree. Use `scripts/verify_workflow_gate.py` with `--route` for routing or `--stage <design|module|optimization|release> --manifest <file> [--repo-root <path>]` for validation.
 
+## v5.0.4-rc admission and recovery (schema 5.0)
+
+- `workflow_runner.py init [--output PATH] [--force]` writes a starter. Only explicit `--config PATH` overlays formula defaults. CLI flags take precedence.
+- `--doctor [--json]` reports PASS, WARN, FAIL or UNKNOWN for runtime, storage and backend checks. INIT and RESUME reject detected network filesystems on the worktree, Git common directory, resolved DB or anchor unless `--allow-network-fs` is supplied.
+- INIT resolves `--sandbox-backend auto` once, preferring Bubblewrap over configured Docker and finally local. Persist the concrete profile, `require_sandbox`, `allow_network_fs` and `sandbox_posture` in `policy_json` before constructing the backend. Posture records `requested`, `resolved`, `verification`, `agent_inference`, `shell_commands` and `selection_reason`.
+- `--require-sandbox` fails without isolated LINT, TEST, QA and deploy-check capability. Bubblewrap and Docker leave shell BUILD/REVIEW and agent inference outside that boundary. RESUME verifies the ledger pin without reselection. A pending rollback can finish without starting a backend.
+- `workflow_report.py backup --db DB --output COPY --verify` uses SQLite online backup. Supply the original key for HMAC and `--anchor-path PATH [--anchor-output COPY]` for a locked anchor snapshot. Integrity and audit-chain checks precede durable publication. Each file is atomic individually. Never rewind the live anchor.
+
 ## Design and release decisions
 
 1. Neon (High) drafts `DESIGN.md` with constraints, ownership and testable acceptance criteria.

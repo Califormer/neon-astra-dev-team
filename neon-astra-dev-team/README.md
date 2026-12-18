@@ -1,11 +1,11 @@
-# Neon + Astra Dev Team 5.0.3-rc
+# Neon + Astra Dev Team 5.0.4-rc
 
 English | [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml/badge.svg)](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Release 5.0.3-rc](https://img.shields.io/badge/Release-5.0.3--rc-orange)](CHANGELOG.md)
+[![Release 5.0.4-rc](https://img.shields.io/badge/Release-5.0.4--rc-orange)](CHANGELOG.md)
 
 Build in isolated Git worktrees, test the integrated candidate and require a review verdict before local promotion. SQLite checkpoints let you inspect progress and resume interrupted runs. The core uses only the Python standard library. It requires POSIX, Python 3.11+, SQLite 3.35+ and Git.
 
@@ -39,6 +39,28 @@ The [reference reviewer](examples/review_gate.py) compares the base and candidat
 ## Platform & Storage Constraints
 
 POSIX only. On Windows use WSL2. Keep SQLite WAL on a local filesystem, never NFS or SMB. The default `local` backend adds friction against mistakes and provides no cryptographic isolation. A same-user process can rewrite receipts.
+
+## Configure and check a repository
+
+```sh
+python3 scripts/workflow_runner.py init --output neon-astra.toml
+python3 scripts/workflow_runner.py --doctor --json --repo . --db .neon-astra/state.db
+python3 scripts/workflow_runner.py --config neon-astra.toml --sandbox-backend auto --require-sandbox --allow-noop-stages
+```
+
+`init` defaults to `neon-astra.toml` and requires `--force` to replace it. Review executable commands before using `--config PATH`. No repository file loads automatically. Formula defaults apply first, followed by the explicit config and preset, then CLI options.
+
+`--doctor` checks Python 3.11+, Git worktrees, SQLite WAL, Bubblewrap namespace execution and Docker daemon readiness. Use `--docker-image IMAGE` to check a local image. A missing optional backend produces WARN. FAIL blocks admission, and UNKNOWN means the filesystem could not be identified. The runner checks the worktree, Git common directory, resolved database and optional `--audit-anchor-file` before opening the ledger. Detected network mounts require an explicit `--allow-network-fs` on each invocation. This recorded exception cannot guarantee WAL or lock safety.
+
+`auto` tries Bubblewrap, then Docker with an explicit local image, then local execution. `--require-sandbox` alone requests automatic selection and forbids local verification. Only TEST, QA, LINT and deploy checks receive this isolation. Shell BUILD and REVIEW commands run locally, and agent inference keeps its own controls. Inspect `policy.sandbox_posture` for the decision and execution classes. Resume rechecks the pinned profile and stops if it fails. Pending rollback can still complete.
+
+### Back up a running workflow
+
+```sh
+python3 scripts/workflow_report.py backup --db .neon-astra/state.db --output snapshot.db --verify
+```
+
+For keyed ledgers pass the same `--audit-hmac-key-file`. For external anchors add `--anchor-path PATH` and optionally `--anchor-output FILE` (default `snapshot.db.anchor.json` for this example). SQLite online backup captures committed WAL changes under the anchor lock. Integrity and audit checks always run. `--verify` prints confirmation. Use fresh destinations for each pair. Each file is synced and replaced atomically, but a crash can interrupt publication between files. Keep matching snapshots together and never restore an old anchor over the live one.
 
 ## CLI quick reference
 
@@ -185,9 +207,9 @@ The default Promptfoo configuration uses the offline Python runner provider. The
 The release packager requires clean Git checkouts for both projects. It archives tracked files from both commits, omits bytecode and verifies every extracted payload file. The default production bundle retains design history. The OSS bundle excludes `docs/history/` and requires the public project files and both MIT licenses. The packager looks for an adjacent tool library first, then `~/neon-tools/tool-library`. Run from the core checkout.
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.0.3-rc-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.0.4-rc-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.0.3-rc-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.0.4-rc-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

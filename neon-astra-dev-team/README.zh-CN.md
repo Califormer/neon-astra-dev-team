@@ -1,11 +1,11 @@
-# Neon + Astra Dev Team 5.0.3-rc
+# Neon + Astra Dev Team 5.0.4-rc
 
 [English](README.md) | 简体中文
 
 [![CI](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml/badge.svg)](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Release 5.0.3-rc](https://img.shields.io/badge/Release-5.0.3--rc-orange)](CHANGELOG.md)
+[![Release 5.0.4-rc](https://img.shields.io/badge/Release-5.0.4--rc-orange)](CHANGELOG.md)
 
 在独立的 Git worktree 中构建改动、对集成候选分支运行测试，并在本地合入前要求评审结论。SQLite 检查点支持查看进度，也能从中断处续跑。核心代码只依赖 Python 标准库，运行环境需要 POSIX、Python 3.11+、SQLite 3.35+ 和 Git。
 
@@ -39,6 +39,28 @@ bash examples/quickstart_demo.sh
 ## 平台与存储限制
 
 仅支持 POSIX 环境，Windows 用户请在 WSL2 内运行。SQLite WAL 数据库必须放在本地文件系统上，不能使用 NFS 或 SMB。默认的 `local` 后端只能减少误操作，同一用户可以改写回执，没有密码学隔离。
+
+## 初始化与环境检查
+
+```sh
+python3 scripts/workflow_runner.py init --output neon-astra.toml
+python3 scripts/workflow_runner.py --doctor --json --repo . --db .neon-astra/state.db
+python3 scripts/workflow_runner.py --config neon-astra.toml --sandbox-backend auto --require-sandbox --allow-noop-stages
+```
+
+`init` 默认生成 `neon-astra.toml`，覆盖已有文件需加 `--force`。仓库配置可能包含可执行命令，审阅后须用 `--config PATH` 显式加载。优先级从低到高依次为公式默认值、指定配置和预设、命令行参数。
+
+`--doctor` 检查 Python 3.11+、Git 工作树、SQLite WAL、Bubblewrap 命名空间执行和 Docker 守护进程。可用 `--docker-image IMAGE` 检查本地镜像。可选后端不可用时显示 WARN，FAIL 会阻止运行，UNKNOWN 表示无法识别文件系统。打开账本前会检查工作树、Git 公共目录、解析后的数据库路径和可选的 `--audit-anchor-file`。检测到网络挂载时，每次运行都需显式传入 `--allow-network-fs`。此例外会记入策略，但无法保证 WAL 和锁的可靠性。
+
+`auto` 依次尝试 Bubblewrap、已指定本地镜像的 Docker 和本机执行。单独使用 `--require-sandbox` 会自动选择后端并禁止本机验证。隔离仅覆盖 TEST、QA、LINT 和部署检查。BUILD 和 REVIEW 的 shell 命令仍在本机运行，模型推理沿用自身的控制机制。查看 `policy.sandbox_posture` 可了解选择原因和各类命令的执行方式。恢复时会复查已固定的后端，不可用即停止，已开始的回滚仍可完成。
+
+### 在线备份
+
+```sh
+python3 scripts/workflow_report.py backup --db .neon-astra/state.db --output snapshot.db --verify
+```
+
+启用 HMAC 时传入原来的 `--audit-hmac-key-file`。使用外部锚点时加 `--anchor-path PATH`，可用 `--anchor-output FILE` 指定副本路径（本例默认为 `snapshot.db.anchor.json`）。SQLite 在线备份在锚点锁保护下读取已提交的 WAL 数据。完整性和审计链检查始终执行，`--verify` 显示验证结果。每对快照请使用新路径。每个文件单独同步并原子替换，两个文件之间仍可能发生中断。请成对保存快照，禁止用旧锚点覆盖在线锚点。
 
 ## CLI 速查
 
@@ -185,9 +207,9 @@ python3 -B -m unittest discover -s "$TOOLS/tests"
 发布打包脚本要求两个项目都处于干净的 Git 工作区。它会归档两个提交中的已跟踪文件、剔除字节码，并对解压出的每个文件逐一核验。默认生产包保留设计历史；`--oss` 开源包会剔除 `docs/history/`，并校验公开项目文件及两份 MIT 许可证是否齐全。打包脚本优先查找同级目录的 `tool-library`，其次查找 `~/neon-tools/tool-library`。请在核心仓库根目录执行：
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.0.3-rc-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.0.4-rc-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.0.3-rc-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.0.4-rc-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

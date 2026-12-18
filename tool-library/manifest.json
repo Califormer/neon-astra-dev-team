@@ -1,0 +1,23 @@
+{
+  "name": "tool-library",
+  "version": "3.0.0",
+  "status": "active",
+  "lifecycle_stage": "beta",
+  "maturity_tier": "beta",
+  "owner": "neon-astra-dev-team maintainers",
+  "review_cadence": "quarterly",
+  "last_reviewed": "2026-12-17",
+  "updated_at": "2026-12-18",
+  "entrypoint": "SKILL.md",
+  "context_budget_tier": "production",
+  "tags": [
+    "mcp",
+    "cli",
+    "skills",
+    "discovery",
+    "mcpfs",
+    "auto-route",
+    "catalog"
+  ],
+  "permission_policy": "security/permission_policy.json"
+}

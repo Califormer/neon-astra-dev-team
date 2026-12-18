@@ -14,15 +14,16 @@ import argparse
 import decimal
 import json
 import sqlite3
+import sys
 from functools import wraps
 from pathlib import Path
 from typing import Any
 
 if __package__:
-    from .na_core import config, git_cas, ledger, util, orchestrator, self_test, verdict_stream
+    from .na_core import config, doctor, git_cas, ledger, util, orchestrator, self_test, verdict_stream
     from .na_core.version import SCHEMA_VERSION, VERSION
 else:
-    from na_core import config, git_cas, ledger, util, orchestrator, self_test, verdict_stream
+    from na_core import config, doctor, git_cas, ledger, util, orchestrator, self_test, verdict_stream
     from na_core.version import SCHEMA_VERSION, VERSION
 
 RepoLock = ledger.RepoLock
@@ -66,9 +67,11 @@ def _control_options(parser):
     parser.add_argument("--jev-send-code", action=argparse.BooleanOptionalAction)
     parser.add_argument("--jev-mode", choices=config.JEV_MODES)
     parser.add_argument("--jev-on-error", choices=config.JEV_ERRORS)
-    parser.add_argument("--sandbox-backend", choices=("local", "bubblewrap", "docker", "os-user"))
+    parser.add_argument("--sandbox-backend", choices=("auto", "local", "bubblewrap", "docker", "os-user"))
     parser.add_argument("--docker-image")
     parser.add_argument("--sandbox-user")
+    parser.add_argument("--require-sandbox", action="store_true", help="Require isolated verification commands")
+    parser.add_argument("--allow-network-fs", action="store_true", help="Accept network filesystem locking risks")
     parser.add_argument("--allow-env", help="Comma-separated names to forward to stage subprocesses")
     parser.add_argument("--control-plane-mode", choices=config.CONTROL_MODES)
     parser.add_argument("--jev-endpoint", "--jev-url")
@@ -103,11 +106,10 @@ def _inspect(args, options, repo, repo_arg, db_path):
         return EXIT_FAILED
 
 
-def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(
-        description="SQLite WAL autonomous workflow runner for neon-astra-dev-team.",
-        argument_default=argparse.SUPPRESS,
-    )
+def _runner_options(parser):
+    parser.epilog = "Use init [--output PATH] [--force] to write a starter TOML file."
+    parser.add_argument("--doctor", action="store_true", default=False)
+    parser.add_argument("--json", action="store_true", default=False)
     parser.add_argument("--version", action="version", version=VERSION)
     parser.add_argument("--formula", default=None, help="Built-in workflow name or explicit .toml path")
     parser.add_argument("--config", type=Path, default=None, help="TOML defaults and overlays")
@@ -155,9 +157,29 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--keep-worktrees", action=argparse.BooleanOptionalAction)
     parser.add_argument("--allow-noop-stages", action=argparse.BooleanOptionalAction, help="Dry-run mode (never promotes)")
     parser.add_argument("--self-test", action="store_true", default=False, help="Run 24-case live git + SQLite WAL suite")
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="SQLite WAL autonomous workflow runner for neon-astra-dev-team.",
+        argument_default=argparse.SUPPRESS,
+    )
+    argv = sys.argv[1:] if argv is None else argv
+    if argv[:1] == ["init"]:
+        parser.prog += " init"
+        parser.add_argument("--output", type=Path, default=Path("neon-astra.toml"))
+        parser.add_argument("--force", action="store_true")
+        args = parser.parse_args(argv[1:])
+        try:
+            config.write_starter(args.output, getattr(args, "force", False))
+        except OSError as exc:
+            parser.error(f"{exc} (use --force to overwrite an existing file)")
+        print(args.output)
+        return EXIT_OK
+    _runner_options(parser)
     args = parser.parse_args(argv)
 
-    cli = {k: v for k, v in vars(args).items() if k not in {"formula", "config", "preset", "inspect", "self_test"}}
+    cli = {k: v for k, v in vars(args).items() if k not in {"doctor", "json", "formula", "config", "preset", "inspect", "self_test"}}
     try:
         options = config.load_config(args.config, args.preset, cli, formula=args.formula, pin_formula=True)
     except (OSError, ValueError) as exc:
@@ -176,6 +198,18 @@ def main(argv: list[str] | None = None) -> int:
     except (RuntimeError, OSError, ValueError) as exc:
         print(json.dumps(util.sanitize_json_obj({"status": "FAILED", "error": f"invalid path: {exc}"}), ensure_ascii=False, allow_nan=False, indent=2))
         return EXIT_USAGE
+
+    if args.doctor:
+        report = doctor.diagnose(repo, db_path, options.get("audit_anchor_file"), options.get("docker_image"),
+                                 options.get("allow_network_fs", False))
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            for name, check in report["checks"].items():
+                print(check["status"], name, check["detail"])
+        return EXIT_OK if report["ok"] else EXIT_FAILED
+    if args.json:
+        parser.error("--json requires --doctor")
 
     if args.inspect is not None:
         return _inspect(args, options, repo, repo_arg, db_path)

@@ -24,7 +24,7 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
 
-from . import approval, context_projector, control_plane, graph_engine, guards, reconciler, saga, sandbox, transport_guard
+from . import approval, context_projector, control_plane, doctor, graph_engine, guards, reconciler, saga, sandbox, transport_guard
 from .process_runner import ProcessRunner
 from .config import (
     AuditConfig,
@@ -245,7 +245,7 @@ class _Workflow:
     codex_bin: str | None
     stage_is_clean: Callable[[Path], bool]
     control: control_plane.ControlPlane
-    backend: sandbox.SandboxBackend
+    backend: sandbox.SandboxBackend = field(init=False)
     protected_files: tuple
     graph_binding: dict | None = None
     graph: dict = field(default_factory=dict)
@@ -1354,6 +1354,7 @@ def _execute_workflow_stages(
         if limits_changed_detail
         else None,
     )
+    ctx.backend = sandbox.configure_backend(*state["policy"]["sandbox"])
     if module_claims:
         try:
             for mod_name, paths in sorted(module_claims.items()):
@@ -1745,9 +1746,6 @@ def _coordinate_stages(
     allow_untested_promote: bool, sync_main: bool, limits_changed_detail: dict[str, Any] | None,
     module_claims: dict[str, list[str]] | None,
 ) -> _Result:
-    recovered = _recover_rollback(ctx)
-    if recovered:
-        return recovered
     if ctx.resume_run_id:
         saga.reconcile(ctx)
     gate_err = _validate_run_gates_and_contracts(
@@ -1864,7 +1862,9 @@ def run_workflow(
     jev_mode: str = "off",
     jev_on_error: str = "escalate",
     allow_env: str = "",
-    sandbox_backend: str = "local",
+    sandbox_backend: str | None = None,
+    require_sandbox: bool = False,
+    allow_network_fs: bool = False,
     docker_image: str | None = None,
     sandbox_user: str | None = None,
     jev_endpoint: str | None = None,
@@ -1928,6 +1928,13 @@ def run_configured(cfg: WorkflowRunConfig) -> _Result:
         repo, common_dir, lessons, resolved_db, extra_ledger_paths, contract_policy = _prepare_repository(
             cfg.repo_path, cfg.db_path, cfg.clarify_contract, cfg.resume_run_id,
         )
+        checks = doctor.storage(repo, common_dir, resolved_db, cfg.audit.audit_anchor_file, cfg.allow_network_fs)
+        for name, result in checks.items():
+            if result["status"] == "FAIL":
+                raise _InvalidRun(f"network filesystem on {name} ({result['detail']}) requires --allow-network-fs")
+        for name, result in doctor.prerequisites(repo).items():
+            if result["status"] == "FAIL":
+                raise _InvalidRun(f"{name} unavailable: {result['detail']}")
     except ValueError as exc:
         return EXIT_USAGE, {"status": "FAILED", "error": str(exc)}
     return _execute_run(cfg, inputs, repo, common_dir, lessons, resolved_db, extra_ledger_paths, contract_policy)
@@ -1957,7 +1964,6 @@ def _execute_run(cfg, inputs, repo, common_dir, lessons, resolved_db, extra_ledg
         with store_ctx as store, _runner_processes() as proc_registry:
             try:
                 rules = context_projector.load_rules(cfg.distilled_rules)
-                backend = sandbox.configure_backend(cfg.sandbox_backend, cfg.docker_image, cfg.sandbox_user)
                 stage_env = guards.allowed_extras(cfg.allow_env)
                 control = control_plane.ControlPlane(
                     store, "", mode=cfg.jev.mode, fix_loop_mode=cfg.fix_loop.mode, on_error=cfg.jev.on_error,
@@ -1985,7 +1991,7 @@ def _execute_run(cfg, inputs, repo, common_dir, lessons, resolved_db, extra_ledg
                 prior_elapsed_ms=prior_elapsed_ms, proc_registry=proc_registry,
                 extra_ledger_paths=extra_ledger_paths, target_ref=target_ref, promo_ref=promo_ref,
                 resume_run_id=cfg.resume_run_id, dry_run_only=dry_run_only, keep_worktrees=cfg.keep_worktrees,
-                stage_env=stage_env, clarify_cmd=cfg.clarify_cmd, backend=backend,
+                stage_env=stage_env, clarify_cmd=cfg.clarify_cmd,
                 protected_files=tuple(Path(p).expanduser() for p in (resolved_db, cfg.audit.audit_anchor_file,
                     cfg.audit.audit_hmac_key_file or os.getenv("NA_AUDIT_HMAC_KEY_FILE"), cfg.jev.jev_env_file) if p),
                 design_cmd=cfg.design_cmd, dev_cmd=cfg.dev_cmd, review_cmd=cfg.review_cmd,
@@ -2001,12 +2007,8 @@ def _execute_run(cfg, inputs, repo, common_dir, lessons, resolved_db, extra_ledg
                 trusted_codex_bin=Path(cfg.trusted_codex_bin).expanduser().resolve() if cfg.trusted_codex_bin is not None else None,
                 trusted_codex_sha256=cfg.trusted_codex_sha256, case_insensitive=guards.repo_ignorecase(repo),
             )
-            try:
-                _bind_policy(ctx, cfg)
-                if paused := approval.resume(ctx, cfg.approve_checkpoint):
-                    return paused
-            except ValueError as exc:
-                raise _InvalidRun(str(exc)) from exc
+            if stopped := _prepare_execution(ctx, cfg):
+                return stopped
             return _coordinate_stages(ctx, eff_base_branch, cfg.clarify_contract, cfg.allow_untested_promote,
                                       cfg.sync_main, limits_changed_detail, cfg.module_claims)
     except _InvalidRun as exc:
@@ -2027,15 +2029,80 @@ def _execute_run(cfg, inputs, repo, common_dir, lessons, resolved_db, extra_ledg
             repo_lock.__exit__(None, None, None)
 
 
+def _prepare_execution(ctx, cfg):
+    policy = ctx.state["policy"]
+    try:
+        if not cfg.resume_run_id:
+            _resolve_sandbox(cfg, policy)
+        elif "sandbox" not in policy:
+            if ctx.state["schema_version"] == SCHEMA_VERSION:
+                raise _InvalidRun("missing pinned sandbox profile")
+            # Pre-v5 runs executed locally before sandbox profiles existed.
+            policy["sandbox"] = ["local", None, None]
+        _bind_policy(ctx, cfg)
+        if cfg.resume_run_id:
+            if recovered := _recover_rollback(ctx):
+                return recovered
+            _resolve_sandbox(cfg, policy)
+        return approval.resume(ctx, cfg.approve_checkpoint)
+    except ValueError as exc:
+        raise _InvalidRun(str(exc)) from exc
+
+
+def _resolve_sandbox(cfg, policy):
+    pinned = policy.get("sandbox") if cfg.resume_run_id else None
+    required = cfg.require_sandbox or policy.get("require_sandbox", False)
+    requested = cfg.sandbox_backend or ("auto" if required else "local")
+    image, user = cfg.docker_image, cfg.sandbox_user
+    if pinned is not None:
+        if not isinstance(pinned, list) or len(pinned) != 3:
+            raise _InvalidRun("invalid pinned sandbox profile")
+        name, image, user = pinned
+        if (cfg.sandbox_backend not in (None, "auto", name)
+                or cfg.docker_image not in (None, image) or cfg.sandbox_user not in (None, user)):
+            raise _InvalidRun("sandbox profile changed on resume")
+        reason = "pinned ledger profile"
+    elif requested == "auto":
+        name = "local"
+        reason = "no usable Bubblewrap or configured Docker image"
+        for candidate in ("bubblewrap", "docker"):
+            if candidate == "docker" and not image:
+                continue
+            if doctor.probe_sandbox(candidate, image)["status"] == "PASS":
+                name, reason = candidate, f"{candidate} probe passed"
+                break
+    else:
+        name, reason = requested, "explicit selection" if cfg.sandbox_backend else "local default"
+    if name not in ("local", "bubblewrap", "docker", "os-user"):
+        raise _InvalidRun("invalid sandbox backend")
+    if name == "docker" and (not image or image.startswith("-")):
+        raise _InvalidRun("explicit local Docker image required")
+    if name == "os-user" and not user:
+        raise _InvalidRun("missing dedicated account")
+    if name != "local" and (pinned is not None or requested != "auto"):
+        result = doctor.probe_sandbox(name, image, user)
+        if result["status"] != "PASS":
+            raise _InvalidRun(f"{name} sandbox unavailable: {result['detail']}")
+    if required and name == "local":
+        raise _InvalidRun("--require-sandbox needs working Bubblewrap or Docker verification isolation")
+    policy["sandbox"] = [name, image, user]
+    policy["require_sandbox"] = required
+    policy["allow_network_fs"] = cfg.allow_network_fs
+    policy.setdefault("sandbox_posture", {
+        "requested": requested if pinned is None else name, "resolved": name,
+        "verification": "bubblewrap" if name == "os-user" else name,
+        "agent_inference": "os-user" if name == "os-user" else "local",
+        "shell_commands": "disabled" if name == "os-user" else "local",
+        "selection_reason": reason,
+    })
+
+
 def _bind_policy(ctx, cfg):
     state, rules = ctx.state, ctx.rules
     rule_hash = hashlib.sha256(context_projector.canonical(rules).encode()).hexdigest()
     if state["policy"].setdefault("rules_sha256", rule_hash) != rule_hash:
         raise _InvalidRun("distilled rules changed on resume")
     state["policy"]["enforce_claims"] = ctx.enforce_claims
-    profile = [cfg.sandbox_backend, cfg.docker_image, cfg.sandbox_user]
-    if state["policy"].setdefault("sandbox", profile) != profile:
-        raise _InvalidRun("sandbox profile changed on resume")
     state["policy"]["require_verified_provenance"] = ctx.require_verified_provenance
     state["policy"]["require_distinct_reviewer"] = ctx.require_distinct_reviewer
     graph_engine.configure(ctx, cfg)

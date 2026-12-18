@@ -1,0 +1,14 @@
+{
+  "name": "tool-library",
+  "maturity": "beta",
+  "owner": "neon-astra-dev-team maintainers",
+  "approval": {"status": "unreviewed", "approver": null},
+  "execution": {
+    "authority": "single local operator",
+    "stdio": "Runs configured argv directly under the operator UID. There is no server allowlist or sandbox.",
+    "environment": "Basic process settings and explicitly named env_vars only. Proxy variables are stripped.",
+    "http": "Direct configured HTTP or HTTPS endpoints. Optional token_env is read at request time. No cross-origin redirects.",
+    "filesystem": "Reads registries and writes snapshots, indexes and executable tool wrappers in configured directories."
+  },
+  "operator_review": "Review commands, arguments, environments and endpoints before materializing. Keep secrets out of URLs, argv and registry files."
+}

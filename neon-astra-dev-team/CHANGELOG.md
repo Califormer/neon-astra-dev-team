@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.0.4-rc · 2026-12-19
+
+- Added `workflow_runner.py init` for explicit TOML configuration and `--doctor --json` for runtime, filesystem and sandbox probes.
+- Added network filesystem refusal with a recorded `--allow-network-fs` override. Ledger schema remains `5.0`.
+- Added `--sandbox-backend auto`, verification-only `--require-sandbox`, per-class posture and pinned resume checks with rollback recovery.
+- Added `workflow_report.py backup` with online WAL snapshots, coordinated external anchors, mandatory integrity and audit verification, and atomic file publication.
+
 ## 5.0.3-rc · 2026-12-19
 
 - Added runner-generated verification receipts for LINT, TEST and QA and a deterministic Git diff reviewer.

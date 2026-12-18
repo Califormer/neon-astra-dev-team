@@ -46,7 +46,7 @@ class TestStageOne(unittest.TestCase):
         self.assertIs(runner.run_workflow.__wrapped__, orchestrator.run_workflow)
 
     def test_version_parity(self):
-        self.assertEqual(version.VERSION, "5.0.3-rc")
+        self.assertEqual(version.VERSION, "5.0.4-rc")
         self.assertEqual(tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"], version.VERSION)
         self.assertEqual(version.SCHEMA_VERSION, version.VERSION.rsplit(".", 1)[0])
         self.assertEqual(json.loads((ROOT / "manifest.json").read_text())["version"], version.VERSION)
