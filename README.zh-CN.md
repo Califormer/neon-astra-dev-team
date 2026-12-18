@@ -1,48 +1,44 @@
-# Neon + Astra Dev Team 5.0.2 RC
+# Neon + Astra Dev Team 5.0.3-rc
 
 [English](README.md) | 简体中文
+
+[![CI](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml/badge.svg)](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
+[![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[![Release 5.0.3-rc](https://img.shields.io/badge/Release-5.0.3--rc-orange)](CHANGELOG.md)
 
 在独立的 Git worktree 中构建改动、对集成候选分支运行测试，并在本地合入前要求评审结论。SQLite 检查点支持查看进度，也能从中断处续跑。核心代码只依赖 Python 标准库，运行环境需要 POSIX、Python 3.11+、SQLite 3.35+ 和 Git。
 
 **Neon**（架构）、**Astra**（实现）和 **Reviewer**（评审）都是可替换的角色。架构侧定方案和验收标准，实现侧提交代码改动，评审侧以只读方式检查候选分支。只要遵守[阶段契约](references/stage-contracts.md)，任何 CLI 或 Shell 代理都能承担这些角色。直接调用 Codex、Jev 和配套工具库都是可选项。
 
+## 为什么选择 Neon-Astra？与同类工具对比
+
+工作树隔离之后，谁能把哪个提交合入目标分支？Neon-Astra 对集成后的提交执行检查，要求评审明确通过。合入时用比较并交换（CAS）核对目标分支是否仍指向原提交。进程中断后，Saga 根据日志和当前引用恢复操作，必要时回滚。启用 HMAC 审计链和外部锚点后，还能核验历史记录。
+
+| 项目 | 主要用途 |
+| --- | --- |
+| [Claude Squad](https://github.com/smtg-ai/claude-squad) | 在终端管理多个会话、查看改动。 |
+| [Vibe Kanban](https://github.com/BloopAI/vibe-kanban) | 用看板安排任务、评审改动。 |
+| [Container Use (Dagger)](https://github.com/dagger/container-use) | 在容器中运行和检查代理任务。 |
+| [Agent Orchestrator (Composio)](https://github.com/ComposioHQ/agent-orchestrator) | 协调多个代理处理工单、拉取请求和 CI 反馈。 |
+| [SwarmGit](https://github.com/rjben/swarm-git) | 为每个代理分配独立的分支和工作树。 |
+| [VNX](https://github.com/Vinix24/vnx-orchestration) | 结合确定性检查、第二个模型的评审和人工决策，保留任务派发回执。 |
+
 ## 快速上手
 
-本项目可作为 skill 使用，也可在源码检出目录或解压后的发布包根目录直接运行脚本。通用顶层包名 `scripts` 和 `formulas` 不会发布到 PyPI。
-
-以普通用户身份运行下面这段 POSIX Shell 示例。脚本会创建一个临时仓库，其中的三条命令日后都可以替换成你自己的构建脚本、测试套件和评审代理。
+以普通用户身份在源码目录或解压后的发布包根目录运行以下命令。
 
 ```sh
-set -eu
-scripts="$PWD/scripts"
-demo=$(mktemp -d)
-git init -q -b main "$demo"
-git -C "$demo" config user.name "Demo"
-git -C "$demo" config user.email "demo@localhost"
-git -C "$demo" commit -qm initial --allow-empty
-
-# 实现方在独立的 worktree 中提交改动。
-dev='printf "hello\n" > greeting.txt &&
-     git add greeting.txt &&
-     git commit -qm "Add greeting"'
-
-# 测试和只读评审针对集成后的候选分支运行。
-test_cmd='test "$(cat greeting.txt)" = hello'
-review='git diff --check HEAD^ HEAD &&
-        test "$(git show HEAD:greeting.txt)" = hello &&
-        echo PASS'
-
-python3 -B "$scripts/workflow_runner.py" --repo "$demo" \
-  --dev-cmd "$dev" --test-cmd "$test_cmd" --review-cmd "$review"
-
-db="$demo/.neon-astra/state.db"
-python3 -B "$scripts/workflow_report.py" status --state-db "$db"
-python3 -B "$scripts/workflow_report.py" html --state-db "$db" --out "$demo.html"
-git -C "$demo" show main:greeting.txt
-printf 'Demo checkout %s\nReport %s.html\n' "$demo" "$demo"
+bash examples/quickstart_demo.sh
 ```
 
-运行结束后，临时仓库的本地 `main` 上会出现 `hello`，状态为 `DONE`，同时生成一份离线 HTML 报告。这个示例关闭了审计校验。实际使用时，评审方应当按需求逐项核对，验收通过才输出 `PASS`。
+[演示脚本](examples/quickstart_demo.sh)在临时仓库中将 `greeting.txt` 合入本地 `main`，再分别尝试修改受保护路径、提交超大改动和隐藏验证回执。后三次都应输出 `BLOCKED`，脚本会逐次确认 `main` 未移动，退出时清理仓库。
+
+[评审脚本](examples/review_gate.py)直接比较基线和候选提交，核对调度器在工作树外写入的验证回执。它不读取开发者提交的测试报告，也不在沙箱外重跑测试。默认保护 `.github/workflows/` 和 `SECURITY.md`，新增和删除合计最多 500 行，二进制改动需另行评审。可重复指定 `--protected-prefix` 替换默认列表，用 `--max-diff-lines` 调整行数限制。实际接入时请从受信任的目录调用脚本，并补充项目验收规则。
+
+## 平台与存储限制
+
+仅支持 POSIX 环境，Windows 用户请在 WSL2 内运行。SQLite WAL 数据库必须放在本地文件系统上，不能使用 NFS 或 SMB。默认的 `local` 后端只能减少误操作，同一用户可以改写回执，没有密码学隔离。
 
 ## CLI 速查
 
@@ -100,6 +96,10 @@ printf 'Demo checkout %s\nReport %s.html\n' "$demo" "$demo"
 ## 独立控制项
 
 两套控制默认均为 `off`。本地 `--fix-loop-mode shadow|enforce` 用于观察或强制执行最多 3 轮修复上限，并检测重复失败。已弃用的 `--control-plane-mode` 别名只作用于这个修复循环。
+
+## Jev 是什么？（可选的外部控制平面）
+
+Jev 根据阶段信息给出执行建议。默认关闭，调度器不会向 Jev 发出任何请求。只有显式启用远程模式并配置 `--jev-url` 或下列等效地址后，才会发起请求。此设置不限制代理或阶段命令自行联网。
 
 `--jev-mode shadow|advisory` 用于显式开启可选的远程评估。通过 `--jev-endpoint`（别名 `--jev-url`，配置项 `jev_endpoint` 或 `jev_url`）或环境变量 `JEV_BASE_URL` 指定地址，优先级为命令行 > 配置文件 > 环境变量。只填域名或 `/v1` 前缀时会自动补全为 `/v1/systemone`。除本地回环测试外必须使用 HTTPS。进程环境变量 `JEV_API_KEY` 的优先级高于 `--jev-env-file` 中的赋值；密钥文件权限必须严格设为 `0600`。
 
@@ -172,6 +172,7 @@ python3 -B scripts/workflow_report.py repair-anchor --state-db "$DB" --run-id "$
 python3 -B -m unittest discover -s tests
 python3 -B scripts/verify_workflow_gate.py --self-test
 python3 -B evals/runner_smoke.py
+python3 scripts/bench_lifecycle.py --smoke --json
 
 # 可选：检查配套工具库
 TOOLS="$HOME/neon-tools/tool-library"
@@ -184,9 +185,9 @@ python3 -B -m unittest discover -s "$TOOLS/tests"
 发布打包脚本要求两个项目都处于干净的 Git 工作区。它会归档两个提交中的已跟踪文件、剔除字节码，并对解压出的每个文件逐一核验。默认生产包保留设计历史；`--oss` 开源包会剔除 `docs/history/`，并校验公开项目文件及两份 MIT 许可证是否齐全。打包脚本优先查找同级目录的 `tool-library`，其次查找 `~/neon-tools/tool-library`。请在核心仓库根目录执行：
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.0.2-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.0.3-rc-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.0.2-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.0.3-rc-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

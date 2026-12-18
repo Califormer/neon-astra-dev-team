@@ -25,8 +25,19 @@ jobs:
           test "$(id -u)" -ne 0
           python3 -B scripts/verify_workflow_gate.py --self-test
       - name: Full suite including Linux executable pinning
-        if: runner.os == 'Linux'
+        if: runner.os == 'Linux' && matrix.python == '3.11'
         run: python3 -B -m unittest discover -s tests
+      - name: Full suite with coverage
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: |
+          python3 -m pip install coverage
+          python3 -m coverage run --source=scripts -m unittest discover -s tests -p 'test_*.py'
+          python3 -m coverage report -m
+      - name: Promotion demo and lifecycle smoke benchmark
+        if: runner.os == 'Linux' && matrix.python == '3.12'
+        run: |
+          bash examples/quickstart_demo.sh
+          python3 scripts/bench_lifecycle.py --smoke
       - name: POSIX workflow, reporting, packaging and gate tests
         if: runner.os == 'macOS'
         run: |

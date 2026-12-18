@@ -13,6 +13,7 @@ import signal
 import sqlite3
 import stat
 import sys
+import tempfile
 import threading
 import time
 import uuid
@@ -604,6 +605,7 @@ class _StageAttempt:
     post_validate: Any
     on_commit_mutate: Any
     failed_check: dict | None = None
+    verification: tuple[_Command, int] | None = None
 
     def fail(
         self,
@@ -626,6 +628,7 @@ class _StageAttempt:
                 state["current_stage"] = stage_name
                 state["status"] = st_val
                 state["error"] = err_msg
+        self.write_evidence(passed=False)
         if defer_terminal:
             if audit_d or apply_usage is not None:
                 store.save_run(state, audit=audit_d, mutate_state=_mut if apply_usage is not None else None)
@@ -708,13 +711,44 @@ class _StageAttempt:
             raise RuntimeError("worktree changed during transport retry")
         return True
 
-    def execute(self, cmd: _Command, fallback_cmd: _Command, env_extra: dict | None) -> _Result | None:
-        ctx, stage_name, cwd = self.ctx, self.name, self.cwd
-        state, store = ctx.state, ctx.store
+    def evidence_path(self, stage: str) -> Path:
+        return self.ctx.repo / ".neon-astra" / f"verification-{self.ctx.state['run_id']}-{stage}.json"
+
+    def write_evidence(self, *, passed: bool) -> None:
+        if self.verification is None:
+            return
+        cmd, rc = self.verification
+        state = self.ctx.state
+        path = self.evidence_path(self.name)
+        command = cmd if isinstance(cmd, str) else json.dumps(cmd, ensure_ascii=False)
+        receipt = {
+            "stage": self.name, "run_id": state["run_id"], "base_sha": state["pre_merge_sha"],
+            "candidate_sha": self.input_sha, "timestamp": now_iso(), "passed": passed,
+            "exit_code": rc, "test_cmd_fingerprint": hashlib.sha256(command.encode()).hexdigest(),
+        }
+        with tempfile.NamedTemporaryFile(mode="w", dir=path.parent, delete=False) as tmp:
+            json.dump(receipt, tmp)
+            if isinstance(self.ctx.backend, sandbox.OsUserBackend):
+                os.fchown(tmp.fileno(), -1, self.ctx.backend.account.pw_gid)
+                os.fchmod(tmp.fileno(), 0o640)
+        os.replace(tmp.name, path)
+
+    def stage_environment(self, env_extra: dict | None) -> dict:
+        ctx, stage_name, state = self.ctx, self.name, self.ctx.state
         env = ctx.stage_env | (env_extra or {})
+        if stage_name == "REVIEW":
+            gates = state["policy"]["required_gates"]
+            stage = next((name for name in ("TEST", "QA", "LINT") if gates[name.lower()]), None)
+            env["NA_VERIFICATION_EVIDENCE_PATH"] = str(self.evidence_path(stage)) if stage else ""
         if "clarify_contract" in state["policy"]:
             env["NA_CLARIFY_CONTRACT"] = state["policy"]["clarify_contract"]
             env["NA_CLARIFY_SHA256"] = state["policy"]["clarify_sha256"]
+        return env
+
+    def execute(self, cmd: _Command, fallback_cmd: _Command, env_extra: dict | None) -> _Result | None:
+        ctx, stage_name, cwd = self.ctx, self.name, self.cwd
+        state, store = ctx.state, ctx.store
+        env = self.stage_environment(env_extra)
         if ((stage_name.startswith("BUILD:") and ctx.codex_dev_prompt and ctx.dev_cmd is None)
                 or (stage_name == "REVIEW" and ctx.codex_review_prompt and ctx.review_cmd is None)):
             payload = context_projector.project_stage_payload(stage_name, state, ctx.rules)
@@ -801,6 +835,8 @@ class _StageAttempt:
                                         "detail": asdict(receipt) | {"stderr_sha256": s_stats.get("stderr_sha256")}})
             if not rc:
                 s_stats["drain_error"] = "invalid Codex JSONL protocol"
+        if stage_name in ("LINT", "TEST", "QA"):
+            self.verification = (cmd, rc)
         return self.finish(rc, out, err, timed_out, timeout, dur_ms, s_stats, usage_delta, invocation)
 
     def finish(self, rc: int, out: str, err: str, timed_out: bool, timeout: float, dur_ms: int,
@@ -997,6 +1033,7 @@ class _StageAttempt:
                     state.setdefault("policy", {}).setdefault("stage_provenance", {})[stage_name] = actor_prov
             if self.on_commit_mutate is not None:
                 self.on_commit_mutate(head)
+        self.write_evidence(passed=True)
         store.commit_stage_completion(
             state,
             stage_name,

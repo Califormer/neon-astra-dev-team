@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.0.3-rc · 2026-12-19
+
+- Added runner-generated verification receipts for LINT, TEST and QA and a deterministic Git diff reviewer.
+- Added a temporary-repository promotion demo, lifecycle benchmark, Linux coverage reporting and adapter characterization tests.
+- Documented Jev data sharing, platform and storage limits, and post-worktree promotion controls in English and Chinese.
+- Running `verify_workflow_gate.py` without arguments now runs its self-test. The ledger schema remains `5.0`.
+
 ## 5.0.2-rc · 2026-12-18
 
 - Declared the setuptools build backend and used MIT license metadata compatible with setuptools 68 and 77+. Documented how to run the skill from a checkout.

@@ -25,6 +25,7 @@ import re
 import posixpath
 import sqlite3
 import subprocess
+import sys
 from pathlib import Path
 from typing import Any
 
@@ -1678,7 +1679,7 @@ def main() -> int:
         "--repo-root",
         help="Optional repository root for read-only filesystem and git-worktree attestation",
     )
-    parser.add_argument("--self-test", action="store_true", help="Run built-in gate verification self-tests")
+    parser.add_argument("--self-test", action="store_true", default=len(sys.argv) == 1, help="Run built-in gate verification self-tests (default without arguments)")
     args = _source_args(parser)
 
     has_verify_args = bool(args.stage is not None or args.manifest is not None or args.repo_root is not None)

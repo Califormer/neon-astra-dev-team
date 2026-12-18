@@ -1,6 +1,6 @@
 # Stage Contracts, Routing & Acceptance Rubric
 
-In v4.6.0, `scripts/workflow_runner.py` calls `na_core` to lock the repository, checkpoint stages in SQLite WAL at `.neon-astra/state.db` and integrate commits in a dedicated Git worktree. Use `scripts/verify_workflow_gate.py` with `--route` for routing or `--stage <design|module|optimization|release> --manifest <file> [--repo-root <path>]` for validation.
+`scripts/workflow_runner.py` calls `na_core` to lock the repository, checkpoint stages in SQLite WAL at `.neon-astra/state.db` and integrate commits in a dedicated Git worktree. Use `scripts/verify_workflow_gate.py` with `--route` for routing or `--stage <design|module|optimization|release> --manifest <file> [--repo-root <path>]` for validation.
 
 ## Design and release decisions
 
@@ -9,6 +9,8 @@ In v4.6.0, `scripts/workflow_runner.py` calls `na_core` to lock the repository, 
 3. Neon (High) resolves blockers, finalizes and locks `DESIGN.md`. Reopening the lock requires approval.
 
 Review the integrated commit identified by `NA_CANDIDATE_SHA`. Normal changes get Neon (High) only. For core changes or complex refactors, Neon (High) and Astra (Xhigh) review in parallel, read-only. Wait for both reports and combine their findings before returning one verdict.
+
+REVIEW receives `NA_VERIFICATION_EVIDENCE_PATH` for TEST, falling back to QA then LINT when TEST is disabled. Without any configured verification the value is empty. Each executed check writes `.neon-astra/verification-<run_id>-<stage>.json` outside the candidate worktree with the stage, run ID, base and candidate SHAs, SHA-256 of the command, exit code, pass flag and timestamp. Compare the receipt with `NA_RUN_ID`, `NA_BASE_SHA` and `NA_CANDIDATE_SHA`. The [reference reviewer](../examples/review_gate.py) rejects missing or stale receipts. Same-user processes can modify these files.
 
 **Ship unless blocking.** Only BLOCKING findings reject. Cite the trigger and impact for correctness defects, data safety risks and happy-path regressions. Style suggestions and nits are NON-BLOCKING and can ship. Emit `BLOCKED` for unresolved blockers or `PASS` otherwise. A failed required test, missing affirmative verdict or missing required review still stops promotion.
 
@@ -131,7 +133,7 @@ python3 scripts/workflow_runner.py --repo <repo> --formula evolve --module kerne
 - `verify` runs read-only during QA to confirm `evaluator.py` is unchanged and the integrated candidate strictly improves over baseline. On promotion, `.neon-astra/pr-evidence-<run_id>.md` automatically records the baseline-to-best delta.
 
 
-## v4.6.0 trust boundaries
+## Trust boundaries
 
 - **Claims** cover exact files and directory prefixes on segment boundaries. Git’s `core.ignorecase` controls case folding for overlap checks and commit diffs, including both sides of a rename. Absolute paths, globs, traversal and any case variant of a `.git` component are invalid.
 - **Actor evidence** comes from direct `codex exec --json` invocations. The runner records the resolved executable path and SHA-256. Unpinned Codex always yields `unverified_cli_json` for recognized sessions, even in system directories. To earn `verified_cli_json` under `--require-verified-provenance`, supply an explicit `--trusted-codex-bin PATH` or `--trusted-codex-sha256 HEX` pin (or the corresponding config option). When both are set, both must match. A path pin trusts replacement at that path. Prefer a digest for immutable builds. Pins control verification, not permission to execute commands.

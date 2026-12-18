@@ -196,7 +196,11 @@ class OsUserBackend(BubblewrapBackend):
         cmd, _, pin = LocalWorktreeBackend().prepare(argv, env, cwd, policy, resources)
         for fd in pin.get("pass_fds", ()):
             os.fchown(fd, user.pw_uid, user.pw_gid)
-        return cmd, {"PATH": "/usr/bin:/bin", "HOME": user.pw_dir, "USER": user.pw_name}, options | pin
+        clean = {"PATH": "/usr/bin:/bin", "HOME": user.pw_dir, "USER": user.pw_name}
+        if env.get("NA_STAGE") == "REVIEW":
+            for key in ("NA_STAGE", "NA_RUN_ID", "NA_BASE_SHA", "NA_CANDIDATE_SHA", "NA_VERIFICATION_EVIDENCE_PATH"):
+                clean[key] = env[key]
+        return cmd, clean, options | pin
 
 
 def configure_backend(name, image, user):

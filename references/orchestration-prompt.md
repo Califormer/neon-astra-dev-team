@@ -1,4 +1,4 @@
-# Neon + Astra Orchestration Prompt (v4.6.0)
+# Neon + Astra Orchestration Prompt
 
 ```markdown
 # Autonomous Multi-Model Governance (schema 4.6)

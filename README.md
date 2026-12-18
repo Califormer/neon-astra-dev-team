@@ -1,48 +1,44 @@
-# Neon + Astra Dev Team 5.0.2 RC
+# Neon + Astra Dev Team 5.0.3-rc
 
 English | [简体中文](README.zh-CN.md)
+
+[![CI](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml/badge.svg)](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml)
+![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
+[![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
+[![Release 5.0.3-rc](https://img.shields.io/badge/Release-5.0.3--rc-orange)](CHANGELOG.md)
 
 Build in isolated Git worktrees, test the integrated candidate and require a review verdict before local promotion. SQLite checkpoints let you inspect progress and resume interrupted runs. The core uses only the Python standard library. It requires POSIX, Python 3.11+, SQLite 3.35+ and Git.
 
 **Neon** (Architect), **Astra** (Builder/Implementer) and **Reviewer** are pluggable roles. The architect defines the design and acceptance criteria, the builder commits changes and the reviewer checks the candidate read-only. Any CLI or shell agent that follows the [stage contracts](references/stage-contracts.md) can fill a role. Direct Codex integration, Jev and the companion tool library are optional.
 
+## Why Neon-Astra & Comparison
+
+After worktree isolation, which commit can reach the target branch? Neon-Astra checks the integrated candidate and requires an explicit affirmative verdict. Compare-and-swap (CAS) promotion checks that the target still points to the expected base. Crash-safe Saga recovery reconciles journaled operations with live refs before resuming or rolling back. An optional HMAC-chained audit ledger and external anchor let operators verify the history.
+
+| Project | Workflow focus |
+| --- | --- |
+| [Claude Squad](https://github.com/smtg-ai/claude-squad) | Manage parallel terminal sessions and inspect changes. |
+| [Vibe Kanban](https://github.com/BloopAI/vibe-kanban) | Organize tasks and review agent changes on a board. |
+| [Container Use (Dagger)](https://github.com/dagger/container-use) | Run and inspect agent work in containerized environments. |
+| [Agent Orchestrator (Composio)](https://github.com/ComposioHQ/agent-orchestrator) | Coordinate agents across issues, pull requests and CI feedback. |
+| [SwarmGit](https://github.com/rjben/swarm-git) | Give each agent a separate Git branch and worktree. |
+| [VNX](https://github.com/Vinix24/vnx-orchestration) | Combine deterministic gates, second-model review, human decisions and dispatch receipts. |
+
 ## Quickstart
 
-Use this project as a skill or run the scripts from the root of a source checkout or extracted release. We do not publish the generic top-level packages `scripts` and `formulas` to PyPI.
-
-Run this POSIX shell example as an ordinary user. It creates a temporary repository. The three commands can later be replaced with your own builder, test suite and review agent.
+From the root of a checkout or extracted release, run as an ordinary user.
 
 ```sh
-set -eu
-scripts="$PWD/scripts"
-demo=$(mktemp -d)
-git init -q -b main "$demo"
-git -C "$demo" config user.name "Demo"
-git -C "$demo" config user.email "demo@localhost"
-git -C "$demo" commit -qm initial --allow-empty
-
-# The builder commits inside an isolated worktree.
-dev='printf "hello\n" > greeting.txt &&
-     git add greeting.txt &&
-     git commit -qm "Add greeting"'
-
-# Tests and read-only review run on the integrated candidate.
-test_cmd='test "$(cat greeting.txt)" = hello'
-review='git diff --check HEAD^ HEAD &&
-        test "$(git show HEAD:greeting.txt)" = hello &&
-        echo PASS'
-
-python3 -B "$scripts/workflow_runner.py" --repo "$demo" \
-  --dev-cmd "$dev" --test-cmd "$test_cmd" --review-cmd "$review"
-
-db="$demo/.neon-astra/state.db"
-python3 -B "$scripts/workflow_report.py" status --state-db "$db"
-python3 -B "$scripts/workflow_report.py" html --state-db "$db" --out "$demo.html"
-git -C "$demo" show main:greeting.txt
-printf 'Demo checkout %s\nReport %s.html\n' "$demo" "$demo"
+bash examples/quickstart_demo.sh
 ```
 
-Expect `DONE`, an offline HTML report and `hello` on the demo's local `main`. The demo leaves audit verification off. A real reviewer should evaluate the requirements and emit `PASS` only on acceptance.
+The [demo](examples/quickstart_demo.sh) promotes a greeting to local `main` in a temporary repository. It then tries a protected path, an oversized change and a missing receipt. Expect three `BLOCKED` verdicts. The script checks the target ref after each attempt and removes the repository on exit.
+
+The [reference reviewer](examples/review_gate.py) compares the base and candidate commits and reads the runner's receipt outside the candidate worktree. It ignores builder-supplied reports and never reruns tests outside the verification sandbox. It protects `.github/workflows/` and `SECURITY.md`, caps additions plus deletions at 500 lines and blocks binary diffs. Repeat `--protected-prefix` to replace the defaults and set `--max-diff-lines` to change the cap. Run the script from a trusted checkout and add project-specific acceptance checks.
+
+## Platform & Storage Constraints
+
+POSIX only. On Windows use WSL2. Keep SQLite WAL on a local filesystem, never NFS or SMB. The default `local` backend adds friction against mistakes and provides no cryptographic isolation. A same-user process can rewrite receipts.
 
 ## CLI quick reference
 
@@ -100,6 +96,10 @@ Automatic retries are limited to three attempts on a pinned direct invocation wi
 ## Independent controls
 
 Both controls default to `off`. The local `--fix-loop-mode shadow|enforce` observes or enforces the three-round repair limit and detects repeated failures. The deprecated `--control-plane-mode` alias affects only this loop.
+
+## What is Jev? (Optional External Control Plane)
+
+Jev evaluates stage metadata and returns guidance. It is disabled by default. The runner makes zero outbound Jev requests unless you enable a remote mode and explicitly configure `--jev-url` or an equivalent endpoint below. Agents and shell commands control their own network traffic.
 
 `--jev-mode shadow|advisory` explicitly enables optional remote evaluation. Configure `--jev-endpoint` (alias `--jev-url`, config `jev_endpoint` or `jev_url`) or set `JEV_BASE_URL`. CLI overrides config, then environment. A host or /v1 base resolves to /v1/systemone. Use HTTPS except for loopback tests. Process `JEV_API_KEY` takes precedence over the assignment in `--jev-env-file`. Set file permissions to exactly 0600.
 
@@ -172,6 +172,7 @@ Run the following as a non-root user. The gate checks the core alone when there 
 python3 -B -m unittest discover -s tests
 python3 -B scripts/verify_workflow_gate.py --self-test
 python3 -B evals/runner_smoke.py
+python3 scripts/bench_lifecycle.py --smoke --json
 
 # Optional companion checkout
 TOOLS="$HOME/neon-tools/tool-library"
@@ -184,9 +185,9 @@ The default Promptfoo configuration uses the offline Python runner provider. The
 The release packager requires clean Git checkouts for both projects. It archives tracked files from both commits, omits bytecode and verifies every extracted payload file. The default production bundle retains design history. The OSS bundle excludes `docs/history/` and requires the public project files and both MIT licenses. The packager looks for an adjacent tool library first, then `~/neon-tools/tool-library`. Run from the core checkout.
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.0.2-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.0.3-rc-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.0.2-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.0.3-rc-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

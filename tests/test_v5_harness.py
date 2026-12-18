@@ -57,6 +57,12 @@ class HarnessTests(unittest.TestCase):
             self.assertNotEqual(opts["user"], 0)
             self.assertEqual(opts["extra_groups"], [])
             self.assertNotIn("SECRET", env)
+            review = dict(NA_STAGE="REVIEW", NA_RUN_ID="run", NA_BASE_SHA="base", NA_CANDIDATE_SHA="head",
+                          NA_VERIFICATION_EVIDENCE_PATH="/state/receipt.json")
+            _, env, _ = backend.prepare(["codex"], review | {"SECRET": "unused"}, self.repo,
+                                        sandbox.ExecutionPolicy("agent_inference"), resources)
+            self.assertEqual({key: env[key] for key in review}, review)
+            self.assertNotIn("SECRET", env)
 
     def test_native_snapshot_survives_replace_and_overwrite_with_shim(self):
         path = self.root / "codex"
