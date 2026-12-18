@@ -12,7 +12,7 @@ from .adapters import for_event
 from .adapters.base import (
     _COST_DECIMAL_PREC, _add_decimal_cost, _parse_cost_val, _parse_token_val, _to_decimal_cost,
 )
-from .util import SQLITE_MAX_INT, reject_json_constant
+from .util import SQLITE_MAX_INT, reject_json_constant, strict_json_loads
 
 REVIEW_REJECT_RE = re.compile(
     r"""(?im)(?:^[#>\-\+\*\|\s]*(?:\d+[.)]\s*)?[^\w\r\n]{0,6}\s*|\b(?:(?:final|review|overall|gate)\s+)?(?:[a-z0-9_]*verdict|r[123]|round\s*[123]|final[\s_]+verdict|review[\s_]+verdict|gate[\s_]+status|status|result|decision|final[\s_]+decision|outcome|review|gate|audit)(?:\s*[\(\[][^\)\]\r\n]{1,40}[\)\]]|[\]\)\}])?(?:\s*(?:[:=\|—–\-]|->|=>|\bis\b)\s*|\s+)(?:[^\w\r\n]{0,6}\s*)?|[\[\(\{]\s*)(NOT[\s_]+(?:APPROVED?|PASS(?:ED)?|READY|LGTM|CONVERGED)|DO[\s_]+NOT[\s_]+(?:MERGE|APPROVE|SHIP)|CHANGES[\s_]+REQUESTED|REQUEST[\s_]+CHANGES|NO[\-\s_]GO|DISAPPROVED?|UNAPPROVED?|BLOCK(?:ED)?|REJECT(?:ED)?|FAIL(?:ED)?|NEEDS_ITERATION|NEEDS_REVISION|ESCALAT(?:E|ED))\b"""
@@ -299,6 +299,13 @@ def _parse_json_object(candidate: str, acc: dict[str, Any], *, parse_usage: bool
     parser = _ObjectParser(parse_usage, _depth)
     txn = parser.txn
     try:
+        if provider := acc.get("provider"):
+            obj = strict_json_loads(candidate, parse_float=decimal.Decimal)
+            if obj.get("type") == "result" or "type" not in obj:
+                usage = provider.usage(obj)
+                _merge_acc(acc, {"tokens": usage.tokens, "cost_usd": usage.cost_usd})
+                acc["provider_duration_ms"] = usage.duration_ms
+            return True
         obj = json.loads(candidate, object_pairs_hook=parser._pairs_hook, parse_float=decimal.Decimal, parse_constant=reject_json_constant)
     except json.JSONDecodeError as exc:
         if txn.get("reject") or txn.get("turn_error") or txn.get("approve") or txn.get("malformed_verdict") or _VERDICT_KEY_HINT_RE.search(candidate):

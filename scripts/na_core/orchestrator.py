@@ -81,7 +81,9 @@ from .stages.common import EXIT_MERGE_CONFLICT as EXIT_MERGE_CONFLICT
 from .stages.common import EXIT_OK as EXIT_OK
 from .stages.common import EXIT_ROLLED_BACK as EXIT_ROLLED_BACK
 from .stages.common import EXIT_USAGE as EXIT_USAGE
-from .adapters import CODEX
+from .adapters import CODEX, REGISTRY
+from .config import select_adapters
+from .verdict_parser import _evaluate_review_verdict
 from .adapters.codex import CODEX_TIER_MAP, DEFAULT_CODEX_MODEL, resolve_codex_bin
 from .stages.common import _chain_fingerprint as _chain_fingerprint
 from .stages.common import _Command as _Command
@@ -212,6 +214,8 @@ class _Workflow:
     require_verified_provenance: bool = False
     trusted_codex_bin: Path | None = None
     trusted_codex_sha256: str | None = None
+    builder_adapter: str | None = None
+    reviewer_adapter: str | None = None
     case_insensitive: bool = False
     usage_lock: threading.Lock = field(default_factory=threading.Lock)
     workflow_deadline_mono: float = field(init=False)
@@ -225,6 +229,8 @@ class _Workflow:
         return self.state["completed_stages"][self.design_stage]["commit_sha"] or self.state["pre_merge_sha"]
 
     def build_command(self, wt: dict[str, str]) -> _Command:
+        if self.builder_adapter in ("claude", "gemini"):
+            return [*self.dev_cmd[:-1], self.dev_cmd[-1].replace("{{module}}", wt["module"])]
         if self.dev_cmd is not None or not self.codex_dev_prompt:
             return self.dev_cmd
         return build_codex_exec_cmd(
@@ -697,11 +703,27 @@ class _StageAttempt:
             env["NA_CLARIFY_SHA256"] = state["policy"]["clarify_sha256"]
         return env
 
+    def _read_provider(self, provider, out, stats, rc):
+        evidence = provider.stream_evidence(out)
+        if stats.get("stdout_truncated") or not evidence.valid:
+            if not rc or stats.get("stdout_truncated"):
+                stats["drain_error"] = f"invalid {provider.name} protocol"
+            return
+        stats["evidence"] = evidence
+        if self.check_review_verdict:
+            ok, reason = _evaluate_review_verdict(evidence.assistant_text, "")
+            stats.update(saw_agent_message=True, last_agent_message_approve=reason if ok else None)
+            if not ok:
+                stats["explicit_reject"] = stats["reject"] = reason
+
     def execute(self, cmd: _Command, fallback_cmd: _Command, env_extra: dict | None) -> _Result | None:
         ctx, stage_name, cwd = self.ctx, self.name, self.cwd
         state, store = ctx.state, ctx.store
         env = self.stage_environment(env_extra)
-        if ((stage_name.startswith("BUILD:") and ctx.codex_dev_prompt and ctx.dev_cmd is None)
+        selected = (ctx.builder_adapter if stage_name.startswith("BUILD:") else
+                    ctx.reviewer_adapter if stage_name == "REVIEW" else None)
+        provider = REGISTRY[selected] if selected in ("claude", "gemini") else None
+        if provider or ((stage_name.startswith("BUILD:") and ctx.codex_dev_prompt and ctx.dev_cmd is None)
                 or (stage_name == "REVIEW" and ctx.codex_review_prompt and ctx.review_cmd is None)):
             payload = context_projector.project_stage_payload(stage_name, state, ctx.rules)
             cmd = [*cmd[:-1], cmd[-1] + "\n" + context_projector.wrap_untrusted_data(payload)]
@@ -723,6 +745,8 @@ class _StageAttempt:
                 cmd, cwd=cwd, repo=ctx.repo, trusted_codex_bin=ctx.trusted_codex_bin,
                 trusted_codex_sha256=ctx.trusted_codex_sha256,
             )
+            if provider:
+                s_stats["provider"] = provider
             runner, kind = self._runner(invocation)
             eligible = invocation and invocation.trusted and kind == "agent_inference" and self._unchanged({})
             timeout = max(0, deadline - time.monotonic())
@@ -753,6 +777,8 @@ class _StageAttempt:
             usage_delta = (toks, cost_dec, tok_ovf)
             with ctx.usage_lock:
                 ctx.reservations.pop(stage_name, None)
+            if provider and not timed_out:
+                self._read_provider(provider, out, s_stats, rc)
             if rc > 0 and not timed_out and eligible and self._retry(
                     attempt, out, err, s_stats, usage_delta, rc, dur_ms, deadline, eligible):
                 continue
@@ -771,7 +797,7 @@ class _StageAttempt:
                 "stage": stage_name, "event": "STAGE_FAILOVER", "exit_code": rc,
                 "timed_out": timed_out, "duration_ms": dur_ms, "tokens": toks, "cost_usd": cost,
             }, mutate_state=charge_primary)
-            cmd, fallback_cmd = fallback_cmd, None
+            cmd, fallback_cmd, provider = fallback_cmd, None, None
             deadline = min(ctx.workflow_deadline_mono, time.monotonic() + state["limits"]["step_timeout_seconds"])
             attempt = 0
 
@@ -861,7 +887,7 @@ class _StageAttempt:
                         store.save_run(state, audit={"stage": stage_name, "event": event, "duration_ms": dur_ms, "head": head})
                         return self.fail(EXIT_CIRCUIT_BREAKER, hit_after[0], hit_after[1], {"stage": stage_name, "event": hit_after[0], "duration_ms": dur_ms, "tokens": toks, "cost_usd": cost, "head": head, "detail": {"reason": hit_after[1], "usage": state["usage"]}}, apply_usage=usage_delta)
                     return self.fail(EXIT_FAILED, "FAILED", f"{stage_name} mutated {worktree}", {"stage": stage_name, "event": event, "duration_ms": dur_ms, "tokens": toks, "cost_usd": cost, "head": head}, apply_usage=usage_delta)
-            actor_prov = guards.extract_actor_provenance(out, invocation=invocation)
+            actor_prov = guards.extract_actor_provenance(out, invocation=invocation, evidence=s_stats.get("evidence"))
             rejected = self.check_actor(actor_prov, s_stats, head, dur_ms, usage_delta, hit_after)
             if rejected:
                 return rejected
@@ -1828,6 +1854,8 @@ def run_workflow(
     trusted_codex_sha256: str | None = None,
     module_claims: dict[str, list[str]] | None = None,
     _stage_is_clean: Callable[[Path], bool] = _git_is_clean,
+    builder_adapter: str | None = None,
+    reviewer_adapter: str | None = None,
 ) -> tuple[int, dict[str, Any]]:
     if control_plane_mode is not None:
         warnings.warn("control_plane_mode is deprecated, use fix_loop_mode", FutureWarning, stacklevel=2)
@@ -1842,6 +1870,10 @@ def run_workflow(
 
 
 def run_configured(cfg: WorkflowRunConfig) -> _Result:
+    try:
+        cfg = select_adapters(cfg)
+    except ValueError as exc:
+        return EXIT_USAGE, {"status": "FAILED", "error": str(exc)}
     for cname, cval in (
         ("clarify_cmd", cfg.clarify_cmd),
         ("design_cmd", cfg.design_cmd),
@@ -1946,6 +1978,7 @@ def _execute_run(cfg, inputs, repo, common_dir, lessons, resolved_db, extra_ledg
                 stage_env=stage_env, clarify_cmd=cfg.clarify_cmd,
                 protected_files=tuple(Path(p).expanduser() for p in (resolved_db, cfg.audit.audit_anchor_file,
                     cfg.audit.audit_hmac_key_file or os.getenv("NA_AUDIT_HMAC_KEY_FILE"), cfg.jev.jev_env_file) if p),
+                builder_adapter=cfg.builder_adapter, reviewer_adapter=cfg.reviewer_adapter,
                 design_cmd=cfg.design_cmd, dev_cmd=cfg.dev_cmd, review_cmd=cfg.review_cmd,
                 fallback_dev_cmd=cfg.fallback_dev_cmd, fallback_review_cmd=cfg.fallback_review_cmd,
                 test_cmd=cfg.test_cmd, qa_cmd=cfg.qa_cmd, lint_cmd=cfg.lint_cmd, rules=rules,
@@ -1981,6 +2014,13 @@ def _execute_run(cfg, inputs, repo, common_dir, lessons, resolved_db, extra_ledg
             repo_lock.__exit__(None, None, None)
 
 
+def _adapter_digest(cfg):
+    return graph_engine.digest([cfg.builder_adapter, cfg.reviewer_adapter, cfg.dev_cmd, cfg.review_cmd,
+                                cfg.codex_dev_prompt, cfg.codex_review_prompt, cfg.codex_bin, cfg.codex_model,
+                                cfg.codex_tier, cfg.fallback_dev_cmd, cfg.fallback_review_cmd,
+                                str(cfg.trusted_codex_bin), cfg.trusted_codex_sha256])
+
+
 def _prepare_execution(ctx, cfg):
     policy = ctx.state["policy"]
     try:
@@ -1991,10 +2031,15 @@ def _prepare_execution(ctx, cfg):
                 raise _InvalidRun("missing pinned sandbox profile")
             # Pre-v5 runs executed locally before sandbox profiles existed.
             policy["sandbox"] = ["local", None, None]
+        adapters = [cfg.builder_adapter, cfg.reviewer_adapter]
+        if not cfg.resume_run_id and any(adapters):
+            policy["adapter_sha256"] = _adapter_digest(cfg)
         _bind_policy(ctx, cfg)
         if cfg.resume_run_id:
             if recovered := _recover_rollback(ctx):
                 return recovered
+            if policy.get("adapter_sha256") != (_adapter_digest(cfg) if any(adapters) else None):
+                raise _InvalidRun("adapter configuration changed on resume")
             _resolve_sandbox(cfg, policy)
         return approval.resume(ctx, cfg.approve_checkpoint)
     except ValueError as exc:

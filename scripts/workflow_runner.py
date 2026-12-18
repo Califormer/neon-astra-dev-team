@@ -137,6 +137,8 @@ def _runner_options(parser):
     parser.add_argument("--review-cmd", help="Stage 3 REVIEW command (runs inside integrated candidate)")
     parser.add_argument("--fallback-review-cmd", help="One alternate REVIEW command on failure without rejection or mutation")
     parser.add_argument("--deploy-check-cmd", help="Post-promote deploy check (safe rollback on fail)")
+    parser.add_argument("--builder-adapter", choices=config.ADAPTERS)
+    parser.add_argument("--reviewer-adapter", choices=config.ADAPTERS)
     parser.add_argument("--codex-dev-prompt", help="Run local `codex exec` (Astra 6.3) per worktree")
     parser.add_argument("--codex-review-prompt", help="Run read-only `codex exec` (xhigh) on candidate")
     parser.add_argument("--codex-tier", choices=config.CODEX_TIERS)

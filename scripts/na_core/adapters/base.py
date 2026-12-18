@@ -8,7 +8,7 @@ import json
 import math
 from typing import Any
 
-from ..util import SQLITE_MAX_INT, cmd_fingerprint
+from ..util import SQLITE_MAX_INT, cmd_fingerprint, strict_json_loads
 
 Command = str | list[str]
 
@@ -24,6 +24,7 @@ class StreamEvidence:
     model: str | None = None
     session_id: str | None = None
     valid: bool = True
+    assistant_text: str | None = None
 
 
 @dataclass(frozen=True)
@@ -168,3 +169,47 @@ def _parse_cost_val(v: Any) -> decimal.Decimal | None:
     if isinstance(v, bool) or not isinstance(v, (int, float, decimal.Decimal)):
         raise ValueError(f"unsupported cost_usd type: {type(v).__name__}")
     return _to_decimal_cost(v)
+
+
+class StructuredAdapter(AgentAdapter):
+    """Headless providers with one terminal result and optional identity markers."""
+
+    capabilities = frozenset({"argv", "json", "jsonl", "session", "model", "usage"})
+    provenance = "cli_json"
+
+    def plan(self, cmd, env=None):
+        if not isinstance(cmd, list) or not cmd or cmd[0] != self.name:
+            raise ValueError(f"expected direct {self.name} argv")
+        return InvocationPlan(list(cmd), dict(env or {}))
+
+    @abstractmethod
+    def final_response(self, objects):
+        """Return the model marker and final answer, excluding tool messages."""
+
+    def stream_evidence(self, stdout):
+        try:
+            if not stdout or "\ufffd" in stdout:
+                raise ValueError
+            try:
+                objects = [strict_json_loads(stdout)]
+            except ValueError:
+                objects = [strict_json_loads(line) for line in stdout.split("\n") if line.strip()]
+            if not objects or not all(isinstance(obj, dict) for obj in objects):
+                raise ValueError
+            sessions = set()
+            for obj in objects:
+                if obj.get("stream") == "stderr" or obj.get("role") == "tool":
+                    raise ValueError
+                if "session_id" in obj:
+                    session = _clean_token(obj["session_id"])
+                    if not session:
+                        raise ValueError
+                    sessions.add(session)
+            if len(sessions) > 1:
+                raise ValueError
+            model, text = self.final_response(objects)
+            if not isinstance(text, str) or not text.strip():
+                raise ValueError
+            return StreamEvidence(_clean_token(model), next(iter(sessions), None), True, text)
+        except (ValueError, TypeError, RecursionError):
+            return StreamEvidence(valid=False)

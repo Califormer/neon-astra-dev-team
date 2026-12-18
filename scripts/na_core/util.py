@@ -107,7 +107,7 @@ def parse_strict_finite_float(s: str) -> float:
     return val
 
 
-def strict_json_loads(raw: str) -> Any:
+def strict_json_loads(raw: str, *, parse_float=parse_strict_finite_float) -> Any:
     def _no_dup_pairs(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
         out: dict[str, Any] = {}
         for k, v in pairs:
@@ -118,7 +118,7 @@ def strict_json_loads(raw: str) -> Any:
     return json.loads(
         raw,
         object_pairs_hook=_no_dup_pairs,
-        parse_float=parse_strict_finite_float,
+        parse_float=parse_float,
         parse_constant=reject_json_constant,
     )
 

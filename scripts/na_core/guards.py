@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .adapters import CODEX, SHELL
-from .adapters.base import _clean_token
+from .adapters.base import StreamEvidence, _clean_token
 from .git_exec import git_command
 
 _GLOB_CHARS = frozenset("*?[]")
@@ -144,7 +144,7 @@ def valid_protocol(text: str) -> bool:
 
 
 def extract_actor_provenance(
-    text: str, *, cmd: str | list[str] | None = None, invocation: CodexInvocation | None = None,
+    text: str, *, evidence: StreamEvidence | None = None, cmd: str | list[str] | None = None, invocation: CodexInvocation | None = None,
     repo: Path | None = None, cwd: Path | None = None,
     trusted_codex_bin: str | Path | None = None, trusted_codex_sha256: str | None = None,
 ) -> dict[str, str | None]:
@@ -154,13 +154,15 @@ def extract_actor_provenance(
             cmd, cwd=cwd or Path.cwd(), repo=repo or Path.cwd(),
             trusted_codex_bin=trusted_codex_bin, trusted_codex_sha256=trusted_codex_sha256,
         )
-    markers = CODEX.stream_evidence(text)
+    markers = CODEX.stream_evidence(text) if invocation or not evidence else evidence
     model, session_id = markers.model, markers.session_id
-    if not invocation and not is_codex_json_cmd(cmd):
+    if not evidence and not invocation and not is_codex_json_cmd(cmd):
         reported = SHELL.stream_evidence(text)
         model = reported.model or model
         session_id = reported.session_id or session_id
     trust = "unverified_self_report" if model or session_id else "none"
+    if evidence and (model or session_id):
+        trust = "unverified_cli_json"
     if invocation and session_id:
         model = invocation.model
         trust = "verified_cli_json" if invocation.trusted else "unverified_cli_json"

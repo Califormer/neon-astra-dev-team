@@ -1,11 +1,11 @@
-# Neon + Astra Dev Team 5.0.5-rc
+# Neon + Astra Dev Team 5.1.0
 
 English | [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml/badge.svg)](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Release 5.0.5-rc](https://img.shields.io/badge/Release-5.0.5--rc-orange)](CHANGELOG.md)
+[![Release 5.1.0](https://img.shields.io/badge/Release-5.1.0-green)](CHANGELOG.md)
 
 Build in isolated Git worktrees, test the integrated candidate and require a review verdict before local promotion. SQLite checkpoints let you inspect progress and resume interrupted runs. The core uses only the Python standard library. It requires POSIX, Python 3.11+, SQLite 3.35+ and Git.
 
@@ -103,7 +103,18 @@ All `workflow_report.py` commands require `--state-db PATH`. Reads default to th
 
 ## Execution boundaries
 
-The two built-in adapters are Shell and Codex. Keep using `--dev-cmd`, `--review-cmd`, fallback commands and the existing `--codex-*` options. Shell strings run through `/bin/sh -c`. Explicit argv stays literal. For Codex JSONL, only the last completed assistant message on stdout can approve review. Tool output and stderr cannot approve. Explicit rejections still block promotion.
+The v5 contract fixes `--builder-adapter` and `--reviewer-adapter` independently. TOML uses `builder_adapter` and `reviewer_adapter`. Omit both to retain legacy command selection. Use `--query` for the task, for example `--builder-adapter claude --reviewer-adapter gemini --query 'Fix the parser' --test-cmd 'python3 -m unittest'`. Configure local CLI authentication and tool permissions first. Builders must commit. Provider edit modes can still deny Git commands.
+
+| Adapter | Review evidence on stdout | Identity and trust |
+| --- | --- | --- |
+| `codex` | Last completed assistant message in direct exec JSONL | Verified only with matching operator pins and a valid session |
+| `claude` | Successful terminal Claude Code result | Reported model and session when present, unverified |
+| `gemini` | Headless response or final assistant deltas followed by success | Optional init markers, unverified. Missing fields stay unknown |
+| `shell` | Command verdict, including structured JSON | Self-reported markers or none |
+
+Only shell accepts the corresponding `--dev-cmd` or `--review-cmd`. Only Codex accepts the corresponding `--codex-dev-prompt` or `--codex-review-prompt`, which overrides its generated prompt. Fallback commands retain their original command semantics. Tool output and stderr cannot approve review.
+
+Upgrade with schema 5.0 unchanged. Supply the same formula, configuration, selectors, task and fallback chain on resume. A pending rollback checks ownership before restoring the ref and can finish without the pinned verification backend. If the target advanced, stop for operator review. See the [validation matrix](docs/validation/compatibility-matrix.md).
 
 Adapters prepare commands and decode evidence. Core controls process execution, budgets, sandboxing, executable pins, trust, reviewer independence, operator approval and Git promotion. Schema 5.0 and command fingerprints are unchanged, so existing checkpoints can resume with the same configuration.
 
@@ -211,9 +222,9 @@ The default Promptfoo configuration uses the offline Python runner provider. The
 The release packager requires clean Git checkouts for both projects. It archives tracked files from both commits, omits bytecode and verifies every extracted payload file. The default production bundle retains design history. The OSS bundle excludes `docs/history/` and requires the public project files and both MIT licenses. The packager looks for an adjacent tool library first, then `~/neon-tools/tool-library`. Run from the core checkout.
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.0.5-rc-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.0-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.0.5-rc-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.1.0-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

@@ -5,11 +5,12 @@ from __future__ import annotations
 import re
 import warnings
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
 from . import graph_engine
+from .adapters import REGISTRY
 from .util import strict_json_loads
 
 JEV_MODES = ("off", "shadow", "advisory")
@@ -17,7 +18,9 @@ JEV_ERRORS = ("escalate", "local_fallback")
 CONTROL_MODES = ("off", "shadow", "enforce")
 MODES = ("standard", "optimization_loop")
 CODEX_TIERS = ("low", "medium", "high", "xhigh", "max")
+ADAPTERS = tuple(REGISTRY)
 _TEXT = {
+    "builder_adapter", "reviewer_adapter",
     "protected_branches", "protected_paths", "lint_cmd", "distilled_rules", "sandbox_backend", "docker_image", "sandbox_user",
     "fix_loop_mode", "jev_mode", "jev_on_error", "allow_env", "jev_url",
     "audit_hmac_key_file", "audit_anchor_file", "control_plane_mode", "jev_endpoint", "jev_model", "jev_env_file",
@@ -42,7 +45,7 @@ def _options(table: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(table, dict):
         raise ValueError("workflow configuration must be a TOML table")
     options = {}
-    choices = {"fix_loop_mode": CONTROL_MODES, "jev_mode": JEV_MODES, "jev_on_error": JEV_ERRORS, "control_plane_mode": CONTROL_MODES, "mode": MODES, "codex_tier": CODEX_TIERS}
+    choices = {"builder_adapter": ADAPTERS, "reviewer_adapter": ADAPTERS, "fix_loop_mode": CONTROL_MODES, "jev_mode": JEV_MODES, "jev_on_error": JEV_ERRORS, "control_plane_mode": CONTROL_MODES, "mode": MODES, "codex_tier": CODEX_TIERS}
     for key, value in table.items():
         name = key.replace("-", "_")
         if name == "module":
@@ -146,6 +149,11 @@ def load_config(
             if f"codex_{stage}_prompt" in layer:
                 options.pop(f"{stage}_cmd", None)
         options.update(layer)
+    if (options.get("builder_adapter") or options.get("reviewer_adapter")) and not any(
+        options.get(role + "_adapter") == "codex" or options.get("codex_" + stage + "_prompt")
+        for role, stage in (("builder", "dev"), ("reviewer", "review"))
+    ) and any(k in options for k in ("codex_model", "codex_bin", "codex_tier")):
+        raise ValueError("Codex options require a Codex stage")
     return options
 
 
@@ -235,6 +243,36 @@ class WorkflowRunConfig:
     budget: BudgetConfig
     fix_loop: FixLoopConfig
     jev: JevConfig
+    builder_adapter: str | None = None
+    reviewer_adapter: str | None = None
+
+
+def select_adapters(cfg):
+    changes = {}
+    for role, stage in (("builder", "dev"), ("reviewer", "review")):
+        name = getattr(cfg, role + "_adapter")
+        if name is None:
+            continue
+        command = getattr(cfg, stage + "_cmd")
+        prompt = getattr(cfg, "codex_" + stage + "_prompt")
+        if name not in REGISTRY:
+            raise ValueError(f"unknown {role} adapter")
+        if name != "shell" and command is not None:
+            raise ValueError(f"--{role}-adapter {name} conflicts with --{stage}-cmd")
+        if name != "codex" and prompt is not None:
+            raise ValueError(f"--{role}-adapter {name} conflicts with --codex-{stage}-prompt")
+        if name == "shell":
+            continue
+        review = stage == "review"
+        task = ("Review the candidate read-only. End with PASS or BLOCKED." if review else
+                "Implement the task for module {{module}} and commit your changes.")
+        task += "\n" + cfg.query
+        if name == "codex":
+            if prompt is None:
+                changes["codex_" + stage + "_prompt"] = task
+        else:
+            changes[stage + "_cmd"] = REGISTRY[name].build_command(task, review=review)
+    return replace(cfg, **changes)
 
 
 def write_starter(path: Path, force: bool = False) -> None:

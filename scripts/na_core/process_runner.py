@@ -267,6 +267,8 @@ def _drain(stream, sink, is_stderr, acc, acc_lock, stream_stats):
         "malformed_verdict": None,
         "parse_error": None,
     }
+    if not is_stderr and stream_stats and "provider" in stream_stats:
+        local_acc["provider"] = stream_stats["provider"]
     scanner = _StreamJsonScanner(local_acc, parse_usage=True) if stream_stats is not None else None
     max_line_bytes = _StreamJsonScanner.MAX_OBJ_CHARS + 4096
     try:
@@ -462,7 +464,7 @@ def _run_cmd_with_timeout(
     for key in ("NA_LESSONS_PATH", "NA_CLARIFY_CONTRACT", "NA_CLARIFY_SHA256"):
         env.pop(key, None)
     env["_NA_PROC_TAG"] = proc_tag
-    adapter = CODEX if kind == "agent_inference" else SHELL
+    adapter = (stream_stats or {}).get("provider") or (CODEX if kind == "agent_inference" else SHELL)
     plan = adapter.plan(cmd[:] if isinstance(cmd, list) else cmd, dict(env_extra or {}))
     if plan.env != (env_extra or {}) or (binary_sha256 and plan.argv != cmd):
         raise ValueError("adapter changed the authorized environment or pinned command")

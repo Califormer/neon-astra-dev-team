@@ -2,9 +2,24 @@
 
 `scripts/workflow_runner.py` calls `na_core` to lock the repository, checkpoint stages in SQLite WAL at `.neon-astra/state.db` and integrate commits in a dedicated Git worktree. Use `scripts/verify_workflow_gate.py` with `--route` for routing or `--stage <design|module|optimization|release> --manifest <file> [--repo-root <path>]` for validation.
 
-## v5.0.5-rc admission and recovery (schema 5.0)
+## v5.1.0 admission and recovery (schema 5.0)
 
-Shell and Codex adapters prepare argv and environment plans, decode events and report identity, usage and session evidence. Shell strings and literal argv retain distinct checkpoint identities. A fallback chain retains its ordered pair of original commands. Changing the model, prompt or fallback changes the command fingerprint.
+The v5 contract fixes `--builder-adapter` and `--reviewer-adapter` independently. TOML uses `builder_adapter` and `reviewer_adapter`. Omit both to retain legacy command selection. Use `--query` for the task, for example `--builder-adapter claude --reviewer-adapter gemini --query 'Fix the parser' --test-cmd 'python3 -m unittest'`. Configure local CLI authentication and tool permissions first. Builders must commit. Provider edit modes can still deny Git commands.
+
+| Adapter | Review evidence on stdout | Identity and trust |
+| --- | --- | --- |
+| `codex` | Last completed assistant message in direct exec JSONL | Verified only with matching operator pins and a valid session |
+| `claude` | Successful terminal Claude Code result | Reported model and session when present, unverified |
+| `gemini` | Headless response or final assistant deltas followed by success | Optional init markers, unverified. Missing fields stay unknown |
+| `shell` | Command verdict, including structured JSON | Self-reported markers or none |
+
+Only shell accepts the corresponding `--dev-cmd` or `--review-cmd`. Only Codex accepts the corresponding `--codex-dev-prompt` or `--codex-review-prompt`, which overrides its generated prompt. Fallback commands retain their original command semantics. Tool output and stderr cannot approve review.
+
+Upgrade with schema 5.0 unchanged. Supply the same formula, configuration, selectors, task and fallback chain on resume. A pending rollback checks ownership before restoring the ref and can finish without the pinned verification backend. If the target advanced, stop for operator review. See the [validation matrix](../docs/validation/compatibility-matrix.md).
+
+Formula schema `5.0` admits a bounded graph with validated edges and predicates. Apply formula defaults, explicit config and preset, then CLI overrides. Resume binds graph and formula digests. Explicit adapter runs also bind both selectors, effective commands, Codex settings, pins and fallbacks to the audit record. Legacy runs retain their original command fingerprints.
+
+Claude uses print mode with verbose stream JSON. Only a successful final result supplies text. Gemini uses headless stream JSON. Tool and user boundaries discard earlier deltas. A missing terminal result, malformed JSON, conflicting sessions or truncated stdout fails closed. Claude aggregate input includes cache reads and creation. Gemini aggregates use the larger of reported totals and per-model counts. Unreported costs cannot enforce a provider spending ceiling. Both run locally under the host user and rely on provider permissions. Neither satisfies verified provenance.
 
 A direct Codex invocation requires a valid JSONL stream with one consistent session. Only the last completed `agent_message` on stdout can approve. Tool events, diagnostics and stderr cannot approve. An explicit rejection on either stream blocks approval. Shell actor markers are self-reported. Core binds verified sessions to the pinned executable and configured model, checks builder and reviewer independence, and enforces timeouts and budgets using measured elapsed time. Provider duration is informational. Adapters cannot grant TTY approval or update Git refs.
 

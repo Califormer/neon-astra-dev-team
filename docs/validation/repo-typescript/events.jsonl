@@ -1,0 +1,6 @@
+{"stage": "BUILD:default", "event": "STEP_END", "duration_ms": 333}
+{"stage": "TEST", "event": "STEP_END", "duration_ms": 942}
+{"stage": "REVIEW", "event": "STEP_END", "duration_ms": 359}
+{"stage": "RELEASE", "event": "PROMOTE_INTENT", "duration_ms": null}
+{"stage": "RELEASE", "event": "PROMOTED", "duration_ms": null}
+{"stage": "RELEASE", "event": "DEPLOY_CHECK_PASS", "duration_ms": 273}

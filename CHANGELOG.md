@@ -1,5 +1,12 @@
 # Changelog
 
+## 5.1.0 Stable · 2026-12-19
+
+- Froze v5 CLI, TOML and formula contracts at schema 5.0. Choose `--builder-adapter` and `--reviewer-adapter` or the corresponding underscore keys. Legacy commands and fallback chains remain supported.
+- Added Claude Code terminal results and Gemini CLI headless responses. Both report unverified identity when available. Shell markers remain self-reported. Only pinned direct Codex sessions qualify for verified trust.
+- Bound explicit adapter settings on resume. Keep the original formula and commands. Pending rollback can restore an owned target without the verification backend. Concurrent changes require operator review.
+- Published [validation evidence](docs/validation/README.md) for Python, JavaScript, Go and interrupted recovery.
+
 ## 5.0.5-rc · 2026-12-19
 
 - Split the runner self-test, module validation, ledger hydration and Git ref transition into helpers. All four functions now meet the 100-line limit without baseline exceptions.
