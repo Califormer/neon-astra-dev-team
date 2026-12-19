@@ -314,6 +314,7 @@ def _drain(stream, sink, is_stderr, acc, acc_lock, stream_stats):
                     if "provider_duration_ms" in local_acc:
                         acc["provider_duration_ms"] = local_acc["provider_duration_ms"]
                     acc["last_agent_verdict"] = local_acc.get("last_agent_verdict")
+                    acc["last_agent_payload"] = local_acc.get("last_agent_payload")
                     acc["saw_agent_message_stdout"] = local_acc.get("saw_agent_message")
                     acc["last_agent_message_approve_stdout"] = local_acc.get("last_agent_message_approve")
                 if local_acc.get("parse_error") and not acc["parse_error"]:
@@ -432,6 +433,7 @@ def _capture_process(proc, proc_tag, proc_registry, pipe_inos, start, timeout_se
                 stream_stats["reject"] = acc["reject"] or acc.get("turn_error")
                 stream_stats["approve"] = acc["approve"]
                 stream_stats["last_agent_verdict"] = acc.get("last_agent_verdict")
+                stream_stats["last_agent_payload"] = acc.get("last_agent_payload")
                 stream_stats["stdout_agent_approve"] = acc["last_agent_message_approve_stdout"]
                 stream_stats["saw_agent_message"] = acc["saw_agent_message_stdout"]
                 stream_stats["last_agent_message_approve"] = acc["last_agent_message_approve_stdout"]

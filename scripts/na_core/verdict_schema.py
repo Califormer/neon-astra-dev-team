@@ -7,22 +7,37 @@ _VERDICTS = ("PASS", "BLOCKED", "REJECTED", "FAIL")
 _INVALID = (False, "invalid structured review verdict")
 
 
-def parse_structured(text: str) -> tuple[bool, str] | None:
-    """Return None only for messages that can be evaluated under the legacy contract."""
+def _extract_json_object(text: str) -> tuple[object | None, bool, bool]:
+    """Return (parsed_obj_or_none, fenced, parse_failed)."""
     raw = text.strip()
     fenced = not raw.startswith("{")
     if fenced:
         lines = raw.splitlines()
         openings = [i for i, line in enumerate(lines) if line.strip().lower() == "```json"]
         if not openings:
-            return None
+            return None, False, False
         if len(openings) != 1 or lines[-1].strip() != "```":
-            return _INVALID
+            return None, True, True
         raw = "\n".join(lines[openings[0] + 1:-1])
     try:
-        obj = strict_json_loads(raw)
+        return strict_json_loads(raw), fenced, False
     except (ValueError, RecursionError):
-        return _INVALID if fenced or '"verdict"' in raw else None
+        return None, fenced, fenced or '"verdict"' in raw
+
+
+def extract_structured_payload(text: str) -> dict | None:
+    """Return the parsed structured verdict dict when valid, else None."""
+    obj, _, failed = _extract_json_object(text)
+    if failed or not isinstance(obj, dict) or "verdict" not in obj:
+        return None
+    return obj if obj.get("verdict") in _VERDICTS else None
+
+
+def parse_structured(text: str) -> tuple[bool, str] | None:
+    """Return None only for messages that can be evaluated under the legacy contract."""
+    obj, _, failed = _extract_json_object(text)
+    if failed:
+        return _INVALID
     return validate_verdict(obj)
 
 

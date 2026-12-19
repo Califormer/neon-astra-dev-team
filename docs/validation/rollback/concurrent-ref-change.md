@@ -2,8 +2,8 @@
 
 English | [简体中文](concurrent-ref-change.zh-CN.md)
 
-Workflow 5.1.0 · ROLLBACK_FAILED · audit chain verified
+Workflow 5.1.1-rc.2 · ROLLBACK_FAILED · audit chain verified
 
-- Pre-promotion `092b9047dab9dfa3df9be34c28f3f68acbe5e7d7`
-- Candidate `05d2d95d88c4653f2db53da9b1520691dacd906c`
-- Final `d7101e4904ec9cc7a3c1f63e4fd4843d855aca12`
+- Pre-promotion `b17976c4cb7925ec1b687c4bcaf3146a608479d7`
+- Candidate `9e8212799c66f2cbcf901b42e04a48091a8a0aaf`
+- Final `11dcbba08fd1a9f2dcc913ec6c973302aefe81c8`

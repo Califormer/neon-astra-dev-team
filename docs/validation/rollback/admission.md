@@ -2,32 +2,32 @@
 
 English | [简体中文](admission.zh-CN.md)
 
-Workflow 5.1.0 · FAILED · audit chain verified
+Workflow 5.1.1-rc.2 · FAILED · audit chain verified
 
-- Pre-promotion `8abb81bdc5292e02c9755e2882bc8d921d685c8e`
+- Pre-promotion `e863c2a761bc1c2ee14360bc924e4f92f0b20ebc`
 - Candidate `absent`
-- Final `8abb81bdc5292e02c9755e2882bc8d921d685c8e`
+- Final `e863c2a761bc1c2ee14360bc924e4f92f0b20ebc`
 
 ## Reviewer returned BLOCKED
 
-Workflow 5.1.0 · FAILED · audit chain verified
+Workflow 5.1.1-rc.2 · FAILED · audit chain verified
 
-- Pre-promotion `2df864dfabc48885e9a24af0843802967a5a00d0`
-- Candidate `91addb82b743ca661192feff8da9195532f9a49d`
-- Final `2df864dfabc48885e9a24af0843802967a5a00d0`
+- Pre-promotion `5cf4232e7ff73fc9b764009659bdf2b54eb9d66e`
+- Candidate `6a8fb64f057f00b69f70bba6538d0e7b0c5c9f68`
+- Final `5cf4232e7ff73fc9b764009659bdf2b54eb9d66e`
 
 ## Resume refused changed builder adapter
 
-Workflow 5.1.0 · FAILED · audit chain verified
+Workflow 5.1.1-rc.2 · FAILED · audit chain verified
 
-- Pre-promotion `368470c25806a5338758b0a0a5bc047d307043a3`
+- Pre-promotion `5b5f3fcfae70849346fc24d6b6ba3c4853f08171`
 - Candidate `absent`
-- Final `368470c25806a5338758b0a0a5bc047d307043a3`
+- Final `5b5f3fcfae70849346fc24d6b6ba3c4853f08171`
 
 ## Resume refused unavailable fixture sandbox pin
 
-Workflow 5.1.0 · FAILED · audit chain verified
+Workflow 5.1.1-rc.2 · FAILED · audit chain verified
 
-- Pre-promotion `b994f62311fedace5d3fab35aacc37f0773ea0de`
+- Pre-promotion `ae03c39eeccf6b0fb494ab3955d50654ddc0722f`
 - Candidate `absent`
-- Final `b994f62311fedace5d3fab35aacc37f0773ea0de`
+- Final `ae03c39eeccf6b0fb494ab3955d50654ddc0722f`

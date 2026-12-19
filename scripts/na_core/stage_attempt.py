@@ -24,6 +24,7 @@ from . import (
 from .adapters import REGISTRY
 from .git_cas import (
     _GIT_DEADLINE_LOCAL,
+    _git_full_bytes,
     _git_ignored_files,
     _git_is_ancestor,
     _git_ref_sha,
@@ -46,6 +47,7 @@ from .util import (
     now_iso,
 )
 from .verdict_parser import _evaluate_review_verdict, evaluate_stream
+from .verdict_schema import extract_structured_payload
 
 if TYPE_CHECKING:
     from .workflow_context import _Workflow
@@ -235,6 +237,17 @@ class _StageAttempt:
             if not ok:
                 stats["explicit_reject"] = stats["reject"] = reason
 
+    def _safe_review_diff(self, max_bytes: int = 24576) -> str:
+        base = self.ctx.state.get("pre_merge_sha")
+        if not base or not self.input_sha or base == self.input_sha:
+            return ""
+        try:
+            raw = _git_full_bytes(self.cwd, ["diff", "--no-ext-diff", "--no-renames", "--no-textconv", base, self.input_sha])
+        except (RuntimeError, _GitTimeoutError, OSError):
+            return ""
+        text = raw[:max_bytes].decode("utf-8", errors="replace")
+        return text + ("\n[diff truncated]" if len(raw) > max_bytes else "")
+
     def _prepare_command(self, cmd):
         ctx, stage_name = self.ctx, self.name
         selected = (ctx.builder_adapter if stage_name.startswith("BUILD:") else
@@ -243,7 +256,12 @@ class _StageAttempt:
         if provider or ((stage_name.startswith("BUILD:") and ctx.codex_dev_prompt and ctx.dev_cmd is None)
                 or (stage_name == "REVIEW" and ctx.codex_review_prompt and ctx.review_cmd is None)):
             payload = context_projector.project_stage_payload(stage_name, ctx.state, ctx.rules)
-            cmd = [*cmd[:-1], cmd[-1] + "\n" + context_projector.wrap_untrusted_data(payload)]
+            suffix = "\n" + context_projector.wrap_untrusted_data(payload)
+            if stage_name == "REVIEW" and ctx.codex_review_prompt and ctx.review_cmd is None and "diff --git" not in cmd[-1]:
+                diff_text = self._safe_review_diff()
+                if diff_text:
+                    suffix += "\n" + context_projector.wrap_untrusted_data(diff_text)
+            cmd = [*cmd[:-1], cmd[-1] + suffix]
         return cmd, provider
 
     def execute(self, cmd: _Command, fallback_cmd: _Command, env_extra: dict | None) -> _Result | None:
@@ -338,6 +356,27 @@ class _StageAttempt:
     def _usage(stats):
         return int(stats.get("tokens", 0)), stats.get("cost_usd", decimal.Decimal(0)), bool(stats.get("token_overflow"))
 
+    def write_review_verdict(self, out: str, s_stats: dict) -> None:
+        if not self.check_review_verdict:
+            return
+        evidence = s_stats.get("evidence")
+        payload = s_stats.get("last_agent_payload") or (
+            extract_structured_payload(evidence.assistant_text) if evidence else extract_structured_payload(out)
+        )
+        if not isinstance(payload, dict):
+            return
+        path = self.ctx.repo / ".neon-astra" / f"review-verdict-{self.ctx.state['run_id']}.json"
+        record = {
+            "run_id": self.ctx.state["run_id"], "stage": self.name, "candidate_sha": self.input_sha,
+            "timestamp": now_iso(), "stdout_sha256": s_stats.get("stdout_sha256"), "verdict_payload": payload,
+        }
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
+            json.dump(record, tmp, ensure_ascii=False, indent=2)
+            self.ctx.backend.share_receipt(tmp.fileno())
+        os.replace(tmp.name, path)
+        if self.review_detail is not None:
+            self.review_detail["review_verdict_file"] = path.name
+
     def _evaluate_result(self, invocation, provider, timed_out, out, rc, s_stats):
         stage_name, store, state = self.name, self.ctx.store, self.ctx.state
         if invocation and self.check_review_verdict:
@@ -350,6 +389,8 @@ class _StageAttempt:
                 s_stats["drain_error"] = "invalid Codex JSONL protocol"
         if self.check_review_verdict and not provider:
             s_stats["review_result"] = evaluate_stream(out, s_stats, self.structured)
+        if not timed_out:
+            self.write_review_verdict(out, s_stats)
 
     def finish(self, rc: int, out: str, err: str, timed_out: bool, timeout: float, dur_ms: int,
                s_stats: dict, usage_delta: tuple, invocation: guards.CodexInvocation | None) -> _Result | None:

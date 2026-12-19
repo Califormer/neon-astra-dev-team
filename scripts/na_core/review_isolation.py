@@ -2,6 +2,7 @@
 import ctypes
 import os
 from pathlib import Path
+import shlex
 import stat
 import sys
 
@@ -43,9 +44,37 @@ def verify_worktree_metadata(cwd: Path, before) -> bool:
         return False
 
 
+def _parse_tokens(cmd) -> list[str]:
+    if not isinstance(cmd, str):
+        return [str(tok) for tok in cmd]
+    try:
+        return shlex.split(cmd)
+    except ValueError:
+        return cmd.split()
+
+
+def _is_full_access_config(expr: str) -> bool:
+    if "=" not in expr:
+        return False
+    key, val = expr.split("=", 1)
+    return key.strip().strip("\"'") == "sandbox_mode" and val.strip().strip("\"'") == "danger-full-access"
+
+
 def detect_codex_sandbox_bypass(cmd) -> bool:
-    text = cmd if isinstance(cmd, str) else " ".join(cmd)
-    return "--dangerously-bypass-approvals-and-sandbox" in text or "danger-full-access" in text
+    tokens = _parse_tokens(cmd)
+    for idx, tok in enumerate(tokens):
+        nxt = tokens[idx + 1] if idx + 1 < len(tokens) else ""
+        if tok in ("--dangerously-bypass-approvals-and-sandbox", "--yolo", "-sdanger-full-access"):
+            return True
+        if tok in ("-s", "--sandbox") and nxt.strip("\"'") == "danger-full-access":
+            return True
+        if tok.startswith("--sandbox=") and tok.split("=", 1)[1].strip("\"'") == "danger-full-access":
+            return True
+        if tok in ("-c", "--config") and _is_full_access_config(nxt):
+            return True
+        if tok.startswith("--config=") and _is_full_access_config(tok.split("=", 1)[1]):
+            return True
+    return False
 
 
 _CREATE, _ADD, _RESTRICT = 444, 445, 446

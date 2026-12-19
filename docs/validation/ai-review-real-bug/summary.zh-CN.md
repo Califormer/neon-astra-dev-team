@@ -2,7 +2,7 @@
 
 [English](summary.md) | 简体中文
 
-运行记录 `dc1f333e`（单样本注入缺陷门禁验证；拦截率与误报率统计见 12 样本盲测试点 [../ai-review-benchmark/summary.zh-CN.md](../ai-review-benchmark/summary.zh-CN.md)）在开启 `--require-structured-verdict` 的条件下，用真实运行的只读 `codex exec` 评审器（`codex-cli 0.177.4`，`gpt-6.3-astra`）审查了一份已经通过单元测试的候选变更。
+运行记录 `dc1f333e`（单样本注入缺陷门禁验证；拦截率与误报率统计见 30 组 / 60 样本盲测基准 [../ai-review-benchmark/summary.zh-CN.md](../ai-review-benchmark/summary.zh-CN.md)）在开启 `--require-structured-verdict` 的条件下，用真实运行的只读 `codex exec` 评审器（`codex-cli 0.177.4`，`gpt-6.3-astra`）审查了一份已经通过单元测试的候选变更。
 
 ## 场景与过程
 

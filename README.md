@@ -1,4 +1,4 @@
-# Neon + Astra Dev Team 5.1.1-rc.1
+# Neon + Astra Dev Team 5.1.1-rc.2
 
 English | [简体中文](https://github.com/Califormer/neon-astra-dev-team/blob/main/README.zh-CN.md)
 
@@ -6,7 +6,7 @@ English | [简体中文](https://github.com/Califormer/neon-astra-dev-team/blob/
 [![PyPI](https://img.shields.io/pypi/v/neon-astra-dev-team?include_prereleases&color=blue)](https://pypi.org/project/neon-astra-dev-team/)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](https://github.com/Califormer/neon-astra-dev-team/blob/main/LICENSE)
-[![Release 5.1.1-rc.1](https://img.shields.io/badge/Release-5.1.1--rc.1-orange)](https://github.com/Califormer/neon-astra-dev-team/blob/main/CHANGELOG.md)
+[![Release 5.1.1-rc.2](https://img.shields.io/badge/Release-5.1.1--rc.1-orange)](https://github.com/Califormer/neon-astra-dev-team/blob/main/CHANGELOG.md)
 
 Build in isolated Git worktrees, test the integrated candidate and require a review verdict before local promotion. SQLite checkpoints let you inspect progress and resume interrupted runs. The core uses only the Python standard library. It requires POSIX, Python 3.11+, SQLite 3.35+ and Git.
 
@@ -242,9 +242,9 @@ The default Promptfoo configuration uses the offline Python runner provider. The
 The release packager requires clean Git checkouts for both projects. It archives tracked files from both commits, omits bytecode and verifies every extracted payload file. The default production bundle retains design history. The OSS bundle excludes `docs/history/` and requires the public project files and both MIT licenses. The packager looks for an adjacent tool library first, then `~/neon-tools/tool-library`. Run from the core checkout.
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.1-rc.1-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.1-rc.2-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.1.1-rc.1-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.1.1-rc.2-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

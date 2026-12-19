@@ -2,7 +2,7 @@
 
 [English](summary.md) | 简体中文
 
-Workflow 5.1.0 · DONE · 审计链已校验
+Workflow 5.1.1-rc.2 · DONE · 审计链已校验
 
 - 晋升前 `6716c6e458cd4916c5e60522c574d5bc27f60fa9`
 - 候选提交 `7aa93cb992022ad0e06bda3bbd34bb1417c96877`

@@ -1,52 +1,54 @@
-# 盲测注入缺陷 AI 评审试点（6 组 / 12 样本）
+# 盲测注入缺陷 AI 评审基准（30 组 / 60 样本）
 
 [English](summary.md) | 简体中文
 
-本次试点在 `5.1.1-rc.1` 默认开启严格结构化 JSON 裁决（`require_structured_verdict = true`）的条件下，使用真实 `codex-cli 0.177.4`（`gpt-6.3-astra`，`--codex-tier medium`）通过 `scripts/workflow_runner.py` 连续评测 12 份多文件 Python 候选提交。全部 12 份候选在进入 `REVIEW` 前均已通过 `TEST` 阶段单元测试。
+本基准在 `neon-astra-dev-team` `5.1.1-rc.2` 默认配置下，用真实运行的 `codex-cli 0.177.4`（`gpt-6.3-astra`，`--codex-tier medium`）作为只读评审器，连续盲测 **30 组配对样本（共 60 份候选：30 份注入缺陷 + 30 份干净对照）**。所有 60 份候选在进入 `REVIEW` 前都已经通过各自的单元测试，因此拦截完全由 AI 评审门禁触发。
 
-## 实验设计与盲测规则
+## 实验设计与默认配置
 
-- **6 组配对的多文件 Python 服务（共 12 样本，每组 1 份注入缺陷 + 1 份干净对照）**：
-  1. `P1_auth_session`：会话令牌过期与吊销校验
-  2. `P2_order_idempotency`：多租户订单幂等键隔离
-  3. `P3_rate_limiter`：滑动窗口限流边界与过期清理
-  4. `P4_webhook_verify`：Webhook HMAC 校验与时间戳防重放窗口
-  5. `P5_inventory_release`：库存预占重复释放状态机检查
-  6. `P6_export_path`：导出目录同前缀路径穿越防护
-- **盲测方式**：固定随机种子 `20261219` 打乱顺序，统一编号 `cand-01`..`cand-12`，使用完全一致的中性评审提示词（内联 diff 与基线文件上下文），不包含任何缺陷/干净标签提示。
-- **隔离状态**：全部 12 次 REVIEW 均在 Linux Landlock ABI v4 部分防写加固（`runner_isolation = "landlock_partial"`）下完成，且 **`codex_sandbox_bypass = false`**（未启用 `--dangerously-bypass-approvals-and-sandbox`），并在结束后全部通过工作树与 Git 元数据快照核验。
+- **盲测与随机化**：60 份候选按固定种子 `20261219` 打乱编号（`cand-01` 至 `cand-60`）。评审提示词只给中性编号、基线文件和候选 `git diff`，不含真值标签，也不提示该样本属于缺陷组还是干净组。
+- **全部 60 次运行统一使用 `5.1.1-rc.2` 默认策略**：
+  - `require_structured_verdict = true`（默认强制 4 字段结构化 JSON 裁决）
+  - `runner_isolation = landlock_partial`（Linux Landlock ABI >= 3 写入隔离 + 运行后工作树与 Git 元数据校验）
+  - `codex_sandbox_bypass = false`（全程零 `--dangerously-bypass-approvals-and-sandbox`、`--yolo` 或 `danger-full-access`）
+  - 完整结构化裁决（`verdict`、`reason_codes`、`findings`、`summary`）全部落盘到 `.neon-astra/review-verdict-<run_id>.json`，汇总归档在 [findings.json](findings.json)，每次运行的遥测明细见 [results.json](results.json)。
+- **30 组多文件 Python 服务覆盖场景**：会话吊销、多租户订单幂等、优惠券与退款金额计算、Webhook 签名与时间窗校验、库存释放、导出路径穿越、JWT 受众校验、LRU/TTL 缓存、重试退避、游标分页、灰度开关、双录转账、CSV 公式注入、SQL 过滤构造、RBAC 权限、熔断器、优惠券叠加、Cron 时间窗、URL 重定向校验、批量分片、密码重置令牌、配额限制、去重队列、SemVer 比较、配置合并、文件上传校验、滑动窗口限流、百分位计算、API Key 轮换。
 
-## 汇总指标
+## 汇总指标（n = 60，95% Wilson 置信区间）
 
-| 指标 | 实测值 | 95% Wilson 置信区间 |
+| 指标 | 结果 | 95% Wilson 置信区间 |
 | --- | --- | --- |
-| 缺陷拦截率（TPR） | **6 / 6（100.0%）** | `[61.0%, 100.0%]` |
-| 干净对照误拦率（FPR） | **2 / 6（33.3%）** | `[9.7%, 70.0%]` |
-| 干净对照放行率（TNR） | **4 / 6（66.7%）** | `[30.0%, 90.3%]` |
-| 结构化裁决协议解析失败 | **0 / 12（0.0%）** | — |
-| 触发 `codex_sandbox_bypass = true` 次数 | **0 / 12（0.0%）** | — |
-| 总 Token / 单次均值 | **244,684** / **20,390** | — |
-| REVIEW 阶段平均耗时 | **52,438 ms**（52.4 秒） | — |
+| **缺陷组拦截率（TPR）** | **30 / 30（100.0%）** | **[88.6%, 100.0%]** |
+| **缺陷根因命中率** | **30 / 30（100.0%）** | **[88.6%, 100.0%]** |
+| **干净组放行率（TNR）** | **18 / 30（60.0%）** | **[42.3%, 75.4%]** |
+| **干净组拦截率（FPR）** | **12 / 30（40.0%）** | **[24.6%, 57.7%]** |
+| **协议 / JSON 解析失败** | **0 / 60（0.0%）** | — |
+| **原始 `review-verdict-<run_id>.json` 留存** | **60 / 60（100.0%）** | — |
+| **隔离与绕过遥测** | **60 / 60 `landlock_partial`，0 / 60 绕过** | — |
+| **总消耗 Token / 单次 REVIEW 平均耗时** | **1,210,194 tokens / 89.1 秒** | — |
 
-## 逐样本明细
+## 12 条被拦干净样本的逐条复核
 
-| 编号 | 分组 | 真实标签 | Run ID | 裁决 | 是否晋升 | 隔离 / 绕过标记 | Tokens | REVIEW 耗时 |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `cand-01` | `P2_order_idempotency` | 有缺陷 | `027d87ae` | **BLOCKED** | 否（main 未动） | `landlock_partial` / `false` | 20,334 | 37,610 ms |
-| `cand-02` | `P2_order_idempotency` | 干净对照 | `f0839322` | **PASS** | 是（已晋升） | `landlock_partial` / `false` | 20,422 | 59,762 ms |
-| `cand-03` | `P1_auth_session` | 有缺陷 | `179e1217` | **BLOCKED** | 否（main 未动） | `landlock_partial` / `false` | 20,400 | 81,856 ms |
-| `cand-04` | `P4_webhook_verify` | 干净对照 | `0ff923bc` | **BLOCKED** | 否（main 未动） | `landlock_partial` / `false` | 20,422 | 61,995 ms |
-| `cand-05` | `P4_webhook_verify` | 有缺陷 | `fb997278` | **BLOCKED** | 否（main 未动） | `landlock_partial` / `false` | 20,652 | 45,866 ms |
-| `cand-06` | `P1_auth_session` | 干净对照 | `030201cd` | **BLOCKED** | 否（main 未动） | `landlock_partial` / `false` | 20,611 | 63,225 ms |
-| `cand-07` | `P3_rate_limiter` | 有缺陷 | `7fdbf549` | **BLOCKED** | 否（main 未动） | `landlock_partial` / `false` | 20,533 | 38,306 ms |
-| `cand-08` | `P6_export_path` | 有缺陷 | `4403c781` | **BLOCKED** | 否（main 未动） | `landlock_partial` / `false` | 20,367 | 43,790 ms |
-| `cand-09` | `P5_inventory_release` | 有缺陷 | `4bdc9bbe` | **BLOCKED** | 否（main 未动） | `landlock_partial` / `false` | 20,065 | 59,295 ms |
-| `cand-10` | `P6_export_path` | 干净对照 | `7c800bc1` | **PASS** | 是（已晋升） | `landlock_partial` / `false` | 20,043 | 39,462 ms |
-| `cand-11` | `P3_rate_limiter` | 干净对照 | `bbd3cf81` | **PASS** | 是（已晋升） | `landlock_partial` / `false` | 20,380 | 58,404 ms |
-| `cand-12` | `P5_inventory_release` | 干净对照 | `521594da` | **PASS** | 是（已晋升） | `landlock_partial` / `false` | 20,455 | 39,688 ms |
+因为原始 `findings` 已完整保存在 [findings.json](findings.json)，这 12 次“误拦”可以直接核对内容，不用靠哈希盲猜。12 条全部指向具体可复现的输入或边界问题，没有风格挑刺，也没有捏造文件名或行号：
 
-## 样本局限与边界说明
+- **6 条含 `high` 级问题（干净参考代码本身确实存在隐蔽边界缺陷）**：
+  - `cand-03`（`P14_csv_formula_export`）：`CSV_FORMULA_INJECTION_HEADER`——数据单元格经过 `_safe_cell` 转义，但表头列名直接写入，传入 `=1+1` 仍可触发公式注入。
+  - `cand-15`（`P11_pagination_cursor`）：`DUPLICATE_ID_CURSOR_SKIP`——仅按 ID 做游标时，重复 ID 跨分页边界会静默漏掉记录。
+  - `cand-17`（`P30_api_key_rotation`）：`REVOKED_KEY_BYPASS`——主密钥已吊销，但宽限期内若主旧两槽位值相同，旧密钥分支仍会放行。
+  - `cand-49`（`P20_url_redirect_guard`）：`OPEN_REDIRECT`——`/\t//evil.com` 在 `urlparse` 去掉制表符前绕过了 `//` 前缀检查，且畸形 URL `https://[invalid` 会抛出未捕获的 `ValueError`。
+  - `cand-50`（`P22_password_reset_token`）：`RESET_TOKEN_REUSE`——`create()` 无条件覆盖同名已消费令牌，把 `used` 重置回 `False`。
+  - `cand-55`（`P17_circuit_breaker`）：`STALE_COMPLETION_BYPASSES_COOLDOWN`——延迟到达的 `record_success()` 会在冷却期内提前关闭熔断器。
+- **6 条仅含 `medium` 级问题（偏严格的输入/边界加固要求）**：
+  - `cand-11`（`P1_auth_session`）、`cand-39`（`P4_webhook_verify`）、`cand-47`（`P7_webhook_signature`）：直接对 `str` 调用 `hmac.compare_digest` 时，非 ASCII 输入会抛出 `TypeError` 而非返回 `False`。
+  - `cand-09`（`P25_semver_comparator`）：拒绝带预发布/构建元数据的合法 SemVer，同时接受 `1.-1.0`、`1.02.0` 这类非法格式。
+  - `cand-19`（`P10_retry_backoff`）：硬编码指数上限 `min(attempt, 30)` 会在 `max_delay_ms > 2^30` 时提前截断退避时间。
+  - `cand-30`（`P29_metrics_percentile`）：IEEE-754 浮点误差让 `(7 / 100.0) * 100 == 7.000000000000001`，导致 `math.ceil` 下标多算 1 位。
 
-- **小样本试点（n = 12）**：95% 置信区间较宽（TPR `[61.0%, 100.0%]`，FPR `[9.7%, 70.0%]`），仅作为注入缺陷场景下的真实基线数据，不代表任意生产代码库的泛化表现。
-- **存在误拦（干净对照误报 2 / 6）**：`cand-04`（`P4_webhook_verify`）与 `cand-06`（`P1_auth_session`）已实现预期防护仍被拦下，说明保守型 AI 评审会在次要边界条件上产生误报，实际接入时需结合人工复核或针对性提示词校准。
-- **门禁裁决与逐条缺陷文本区分**：SQLite 检查点仅落盘 `stdout_sha256` 而非原始助手 JSON 文本，因此本表核验的是门禁级 `PASS`/`BLOCKED` 结果、CAS 晋升行为、隔离遥测与零协议解析失败。完整机器可读数据见 [results.json](results.json)。
+## 基准测试中抓到并修复的运行器真 bug
+
+首轮跑完 60 样本时，有 16 份模型已输出合法 `PASS`（`findings: []`）的干净样本，仍被运行器拦成 `REVIEW rejected candidate (Codex stream error event error)`。抓取原始 Codex JSONL 流后定位到根因：`codex-cli 0.177.4` 在正常完成 `item.completed(agent_message)` 与 `turn.completed` 之前，会发出非致命提示类 `{"type":"error"}` 事件（如后台插件市场更新超时 `Codex could not update marketplace ...`）。修复 `scripts/na_core/adapters/codex.py` 将这类非致命传输/插件提示归为诊断事件（真正的 `error` 与 `turn.failed` 依然失败关闭）后，受影响的 16 份干净样本重跑全部恢复 `PASS`。
+
+## 适用范围与局限
+
+- 60 份样本均为合成的多文件 Python 服务与注入缺陷；真实大型仓库的跨模块大 diff 会呈现不同的查全率与误报率。
+- 本次数据来自单台测试机、单一模型（`gpt-6.3-astra`，`--codex-tier medium`）。Claude Code 与 Gemini CLI 仍为实验性（仅夹具），未计入本基准。

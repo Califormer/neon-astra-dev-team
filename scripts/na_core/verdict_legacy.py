@@ -13,7 +13,7 @@ from .adapters.base import (
     _COST_DECIMAL_PREC, _add_decimal_cost, _parse_cost_val, _parse_token_val, _to_decimal_cost,
 )
 from .util import SQLITE_MAX_INT, reject_json_constant, strict_json_loads
-from .verdict_schema import parse_structured, validate_verdict
+from .verdict_schema import extract_structured_payload, parse_structured, validate_verdict
 
 REVIEW_REJECT_RE = re.compile(
     r"""(?im)(?:^[#>\-\+\*\|\s]*(?:\d+[.)]\s*)?[^\w\r\n]{0,6}\s*|\b(?:(?:final|review|overall|gate)\s+)?(?:[a-z0-9_]*verdict|r[123]|round\s*[123]|final[\s_]+verdict|review[\s_]+verdict|gate[\s_]+status|status|result|decision|final[\s_]+decision|outcome|review|gate|audit)(?:\s*[\(\[][^\)\]\r\n]{1,40}[\)\]]|[\]\)\}])?(?:\s*(?:[:=\|—–\-]|->|=>|\bis\b)\s*|\s+)(?:[^\w\r\n]{0,6}\s*)?|[\[\(\{]\s*)(NOT[\s_]+(?:APPROVED?|PASS(?:ED)?|READY|LGTM|CONVERGED)|DO[\s_]+NOT[\s_]+(?:MERGE|APPROVE|SHIP)|CHANGES[\s_]+REQUESTED|REQUEST[\s_]+CHANGES|NO[\-\s_]GO|DISAPPROVED?|UNAPPROVED?|BLOCK(?:ED)?|REJECT(?:ED)?|FAIL(?:ED)?|NEEDS_ITERATION|NEEDS_REVISION|ESCALAT(?:E|ED))\b"""
@@ -354,6 +354,7 @@ def _parse_json_object(candidate: str, acc: dict[str, Any], *, parse_usage: bool
         acc["saw_agent_message"] = True
         if event.assistant_text is not None:
             acc["last_agent_verdict"] = parse_structured(event.assistant_text)
+            acc["last_agent_payload"] = extract_structured_payload(event.assistant_text)
             msg_acc = {}
             _inspect_text_stream(event.assistant_text, msg_acc, parse_usage=False, _depth=1)
             acc["last_agent_message_approve"] = msg_acc.pop("approve", None)

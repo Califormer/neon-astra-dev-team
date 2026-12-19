@@ -4,7 +4,7 @@ English | [简体中文](stage-contracts.zh-CN.md)
 
 `scripts/workflow_runner.py` calls `na_core` to lock the repository, checkpoint stages in SQLite WAL at `.neon-astra/state.db` and integrate commits in a dedicated Git worktree. Use `scripts/verify_workflow_gate.py` with `--route` for routing or `--stage <design|module|optimization|release> --manifest <file> [--repo-root <path>]` for validation.
 
-## v5.1.1-rc.1 admission and recovery (schema 5.0)
+## v5.1.1-rc.2 admission and recovery (schema 5.0)
 
 The v5 contract fixes `--builder-adapter` and `--reviewer-adapter` independently. TOML uses `builder_adapter` and `reviewer_adapter`. Omit both to retain legacy command selection. Use `--query` for the task, for example `--builder-adapter claude --reviewer-adapter gemini --query 'Fix the parser' --test-cmd 'python3 -m unittest'`. Configure local CLI authentication and tool permissions first. Builders must commit. Provider edit modes can still deny Git commands.
 

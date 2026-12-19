@@ -2,6 +2,13 @@
 
 English | [简体中文](CHANGELOG.zh-CN.md)
 
+## 5.1.1-rc.2 Release candidate · 2026-12-19
+
+- **Hardened Codex bypass detection & persisted review verdicts**: Upgraded `detect_codex_sandbox_bypass()` from substring checks to `shlex.split` argv parsing (`--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `-s`/`--sandbox=danger-full-access`, `-c`/`--config sandbox_mode=danger-full-access`). Every REVIEW run now persists its full structured JSON verdict (`verdict`, `reason_codes`, `findings`, `summary`) to `.neon-astra/review-verdict-<run_id>.json` and records the filename in the audit log.
+- **Read-only inline diff projection & Landlock boundary clarity**: `--codex-review-prompt` automatically appends the bounded candidate `git diff` wrapped in `<untrusted-data-...>` when no inline diff is supplied, allowing read-only Codex reviews without `bwrap` or sandbox bypass. Documented explicitly in `SECURITY.md` that Linux Landlock restricts filesystem **writes only** (not reads or network).
+- **Fixed Codex non-fatal advisory stream error bug**: Caught during 60-sample benchmarking — `codex-cli 0.177.4` non-fatal advisory `{"type":"error"}` items (such as `Reconnecting...`, `Falling back from WebSockets to HTTPS transport.`, and background `Codex could not update marketplace ...` timeouts) no longer override valid completed `PASS` verdicts; real `error` and `turn.failed` events continue to fail closed.
+- **Refreshed `5.1.1-rc.2` live multi-repo & 30-pair (60-sample) blinded benchmark**: Re-ran live `codex-cli 0.177.4` (`gpt-6.3-astra`) across Python (`76933ab3`), Node.js (`78e9dc41`), and Go (`cc274bb4`) on `5.1.1-rc.2` defaults with zero sandbox bypasses, plus `validate_phase4.py` (12/12). Expanded the [blinded seeded-defect benchmark](docs/validation/ai-review-benchmark/summary.md) to **30 pairs (60 samples)** with archived raw [findings.json](docs/validation/ai-review-benchmark/findings.json): **30/30 defective blocked (TPR 100.0%, 95% CI [88.6%, 100.0%])**, **30/30 accurate defect-ID**, **12/30 clean blocked (FPR 40.0%, 95% CI [24.6%, 57.7%]; 6 high-severity edge cases + 6 medium boundary checks)**, **0/60 protocol failures**.
+
 ## 5.1.1-rc.1 Release candidate · 2026-12-19
 
 - **Breaking (default policy)**: New runs now enforce structured 4-field JSON review verdicts by default (`require_structured_verdict = true`). Legacy plain-text Shell reviewers must pass `--no-require-structured-verdict` (or deprecated alias `--allow-legacy-verdict`, or `require_structured_verdict = false` in TOML; legacy regex path scheduled for removal in `v6.0.0`). Historical ledgers missing this field or with `false` keep legacy behavior on resume without silent backfill, and resume rejects policy conflicts.

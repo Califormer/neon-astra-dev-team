@@ -1,4 +1,4 @@
-# Neon + Astra Dev Team 5.1.1-rc.1
+# Neon + Astra Dev Team 5.1.1-rc.2
 
 [English](README.md) | 简体中文
 
@@ -6,7 +6,7 @@
 [![PyPI](https://img.shields.io/pypi/v/neon-astra-dev-team?include_prereleases&color=blue)](https://pypi.org/project/neon-astra-dev-team/)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Release 5.1.1-rc.1](https://img.shields.io/badge/Release-5.1.1--rc.1-orange)](CHANGELOG.zh-CN.md)
+[![Release 5.1.1-rc.2](https://img.shields.io/badge/Release-5.1.1--rc.1-orange)](CHANGELOG.zh-CN.md)
 
 在独立的 Git worktree 中构建改动、对集成候选分支运行测试，并在本地合入前要求评审结论。SQLite 检查点支持查看进度，也能从中断处续跑。核心代码只依赖 Python 标准库，运行环境需要 POSIX、Python 3.11+、SQLite 3.35+ 和 Git。
 
@@ -242,9 +242,9 @@ python3 -B -m unittest discover -s "$TOOLS/tests"
 发布打包脚本要求两个项目都处于干净的 Git 工作区。它会归档两个提交中的已跟踪文件、剔除字节码，并对解压出的每个文件逐一核验。默认生产包保留设计历史；`--oss` 开源包会剔除 `docs/history/`，并校验公开项目文件及两份 MIT 许可证是否齐全。打包脚本优先查找同级目录的 `tool-library`，其次查找 `~/neon-tools/tool-library`。请在核心仓库根目录执行：
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.1-rc.1-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.1-rc.2-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.1.1-rc.1-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.1.1-rc.2-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

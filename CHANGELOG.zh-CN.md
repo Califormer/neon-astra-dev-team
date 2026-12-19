@@ -2,6 +2,13 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 5.1.1-rc.2 候选版 · 2026-12-19
+
+- **绕过检测升级与评审原始结论留存**：`detect_codex_sandbox_bypass()` 从字符串匹配升级为 `shlex.split` 参数解析，覆盖 `--dangerously-bypass-approvals-and-sandbox`、`--yolo`、`-s`/`--sandbox=danger-full-access` 及 `-c`/`--config sandbox_mode=danger-full-access`。每次 REVIEW 的完整结构化 JSON 裁决（`verdict`、`reason_codes`、`findings`、`summary`）现在会写入 `.neon-astra/review-verdict-<run_id>.json`，并在审计日志中记录文件名。
+- **内联 diff 投影与 Landlock 边界明示**：`--codex-review-prompt` 未自带 diff 时自动附带受限大小的候选 `git diff`（包裹在 `<untrusted-data-...>` 内），在无 `bwrap` 的 Linux 上无需绕过沙箱即可只读评审；在 `SECURITY.zh-CN.md` 中明确写清 Linux Landlock **仅限制文件系统写入，不限制读取与网络**。
+- **修复 Codex 非致命提示事件误杀 `PASS` 的真实 bug**：在 60 样本基准测试中捕获——`codex-cli 0.177.4` 正常完成前发出的非致命 `{"type":"error"}` 提示（`Reconnecting...`、`Falling back from WebSockets to HTTPS transport.`、后台 `Codex could not update marketplace ...` 超时）不再覆盖已完成的合法 `PASS` 裁决，真实错误与 `turn.failed` 仍失败关闭。
+- **刷新 `5.1.1-rc.2` 真实多仓库与 30 组（60 样本）盲测基准**：在 `5.1.1-rc.2` 默认配置与零绕过条件下重跑 Python（`76933ab3`）、Node.js（`78e9dc41`）、Go（`cc274bb4`）真实 Codex 端到端验证及 `validate_phase4.py`（12/12）；将[盲测注入缺陷基准](docs/validation/ai-review-benchmark/summary.zh-CN.md)扩至 **30 组（60 样本）**并全量归档原始 [findings.json](docs/validation/ai-review-benchmark/findings.json)：**缺陷拦截 30/30（TPR 100.0%，95% CI [88.6%, 100.0%]）**、**根因命中 30/30**、**干净对照拦截 12/30（FPR 40.0%，95% CI [24.6%, 57.7%]；其中 6 条为参考代码真实高危边界问题，6 条为中危严格校验）**、**协议失败 0/60**。
+
 ## 5.1.1-rc.1 候选版 · 2026-12-19
 
 - **破坏性变更（默认策略收紧）**：新运行默认强制要求 4 字段结构化 JSON 评审结论（`require_structured_verdict = true`）。旧版纯文本 Shell 评审器需显式传 `--no-require-structured-verdict`（或已弃用别名 `--allow-legacy-verdict`，或在 TOML 中设 `require_structured_verdict = false`；legacy 正则路径计划在 `v6.0.0` 移除）。旧账本缺少该字段或为 `false` 时续跑继续保持兼容，不静默回填，且拒绝冲突覆盖。

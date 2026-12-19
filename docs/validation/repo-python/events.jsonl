@@ -1,6 +1,6 @@
-{"stage": "BUILD:default", "event": "STEP_END", "duration_ms": 173}
-{"stage": "TEST", "event": "STEP_END", "duration_ms": 376}
-{"stage": "REVIEW", "event": "STEP_END", "duration_ms": 270}
+{"stage": "BUILD:default", "event": "STEP_END", "duration_ms": 66}
+{"stage": "TEST", "event": "STEP_END", "duration_ms": 222}
+{"stage": "REVIEW", "event": "STEP_END", "duration_ms": 77}
 {"stage": "RELEASE", "event": "PROMOTE_INTENT", "duration_ms": null}
 {"stage": "RELEASE", "event": "PROMOTED", "duration_ms": null}
-{"stage": "RELEASE", "event": "DEPLOY_CHECK_PASS", "duration_ms": 170}
+{"stage": "RELEASE", "event": "DEPLOY_CHECK_PASS", "duration_ms": 115}

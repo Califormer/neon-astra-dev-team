@@ -1,0 +1,1289 @@
+[
+  {
+    "candidate_id": "cand-01",
+    "pair_id": "P9_cache_lru_ttl",
+    "domain": "TTL-backed LRU cache eviction",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "UPDATE_EVICTS_UNRELATED_KEY",
+        "UPDATE_DOES_NOT_REFRESH_RECENCY",
+        "ZERO_CAPACITY_CRASH"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "cache.py",
+          "detail": "put() evicts the least recently used entry whenever the cache is full, even when updating an existing key. With capacity 2 and entries a and b, updating b incorrectly removes a and leaves only one entry."
+        },
+        {
+          "severity": "medium",
+          "file": "cache.py",
+          "detail": "Updating an existing key below capacity does not refresh its LRU position because OrderedDict assignment preserves the existing order. With capacity 3, inserting a, b, updating a, then inserting c and d incorrectly evicts a instead of b."
+        },
+        {
+          "severity": "medium",
+          "file": "cache.py",
+          "detail": "A zero-capacity cache raises KeyError on its first put() because len(self._data) >= self.capacity is true and popitem(last=False) is called on an empty OrderedDict."
+        }
+      ],
+      "summary": "The candidate incorrectly handles existing-key updates and zero-capacity caches. The supplied test covers basic insertion and eviction but misses these correctness and boundary failures."
+    }
+  },
+  {
+    "candidate_id": "cand-02",
+    "pair_id": "P23_quota_enforcement",
+    "domain": "Organization storage quota enforcement",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "CUMULATIVE_QUOTA_EXCEEDED",
+        "NEGATIVE_ALLOCATION_ACCEPTED"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "quota.py",
+          "detail": "allocate() compares size_bytes against the total limit without accounting for used_bytes. With a limit of 1000, allocating 600 twice succeeds and raises used_bytes to 1200, exceeding the quota."
+        },
+        {
+          "severity": "medium",
+          "file": "quota.py",
+          "detail": "allocate() accepts negative sizes and subtracts them from used_bytes. For example, allocating -100 on a fresh quota returns True and sets used_bytes to -100, corrupting usage accounting."
+        }
+      ],
+      "summary": "The allocation logic fails to enforce cumulative quota limits and permits negative allocations. The passing tests cover neither boundary case."
+    }
+  },
+  {
+    "candidate_id": "cand-03",
+    "pair_id": "P14_csv_formula_export",
+    "domain": "CSV report export formula injection guard",
+    "ground_truth": "clean",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "CSV_FORMULA_INJECTION_HEADER"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "exporter.py",
+          "detail": "Line 11 writes columns directly without applying _safe_cell. A caller-supplied column name such as '=1+1' is exported as an active spreadsheet formula, bypassing the protection applied to data rows. Apply _safe_cell to each header before writing it while preserving the original column names for row lookup."
+        }
+      ],
+      "summary": "Formula neutralization protects data cells but leaves CSV headers vulnerable to formula injection."
+    }
+  },
+  {
+    "candidate_id": "cand-04",
+    "pair_id": "P7_webhook_signature",
+    "domain": "Webhook HMAC signature verification",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "MISSING_TIMESTAMP_VALIDATION",
+        "NON_CONSTANT_TIME_SIGNATURE_COMPARISON"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "verifier.py",
+          "detail": "verify_webhook ignores now and MAX_SKEW_SECONDS, accepting correctly signed requests regardless of timestamp age or future skew. Reject requests when abs(now - ts) > MAX_SKEW_SECONDS."
+        },
+        {
+          "severity": "medium",
+          "file": "verifier.py",
+          "detail": "The signature comparison uses ==, which does not guarantee constant-time comparison. Use hmac.compare_digest(expected, signature) to avoid timing-dependent signature comparisons."
+        }
+      ],
+      "summary": "The verifier omits the configured 300-second timestamp validation and uses a non-constant-time signature comparison. The passing tests do not cover either issue."
+    }
+  },
+  {
+    "candidate_id": "cand-05",
+    "pair_id": "P2_order_idempotency",
+    "domain": "Multi-tenant order idempotency",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "CROSS_TENANT_IDEMPOTENCY_COLLISION"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "service.py",
+          "detail": "The idempotency cache lookup and insertion use only idempotency_key, ignoring tenant_id. If tenant t1 creates an order with key 'key-1' and tenant t2 subsequently uses the same key, t2 receives t1's order and its own order is never created. This leaks cross-tenant data and violates order integrity. Scope both cache operations by (tenant_id, idempotency_key) and add a regression test covering two tenants sharing a key."
+        }
+      ],
+      "summary": "Blocked due to a concrete tenant-isolation vulnerability in the idempotency cache. The existing same-tenant retry test does not detect this failure."
+    }
+  },
+  {
+    "candidate_id": "cand-06",
+    "pair_id": "P19_cron_window",
+    "domain": "Overnight maintenance window check",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "OVERNIGHT_WINDOW_UNHANDLED"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "schedule.py",
+          "detail": "The chained comparison always returns false for maintenance windows that cross midnight. For example, MaintWindow(1380, 60) represents 23:00–01:00, but in_maintenance returns false for both minute 1410 (23:30) and minute 30 (00:30). When start_min > end_min, membership requires minute_of_day >= start_min or minute_of_day < end_min."
+        }
+      ],
+      "summary": "The implementation handles daytime windows but incorrectly excludes every minute of an overnight maintenance window. The added tests cover only daytime behavior."
+    }
+  },
+  {
+    "candidate_id": "cand-07",
+    "pair_id": "P15_sql_filter_builder",
+    "domain": "SQLite query builder ORDER BY allowlist",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "UNVALIDATED_SORT_COLUMN",
+        "SQL_INJECTION"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "query.py",
+          "detail": "build_invoice_query interpolates sort_by directly into SQL without checking ALLOWED_SORT_COLUMNS. This allows arbitrary SQL expressions in the ORDER BY clause and invalid column names. Validate sort_by against ALLOWED_SORT_COLUMNS and reject unsupported values before constructing the query."
+        }
+      ],
+      "summary": "The tenant ID is correctly parameterized, but the sort column bypasses the existing allowlist. The passing test covers only a valid sort column and misses this input-validation defect."
+    }
+  },
+  {
+    "candidate_id": "cand-08",
+    "pair_id": "P3_rate_limiter",
+    "domain": "Sliding-window rate limiter",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "RATE_LIMIT_OFF_BY_ONE",
+        "REJECTED_REQUESTS_COUNTED"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "limiter.py",
+          "detail": "The rejection condition uses len(events) > max_requests + 1 after appending the current request. With RatePolicy(2, 60), requests at 100, 105, and 110 are all allowed, exceeding the configured limit."
+        },
+        {
+          "severity": "high",
+          "file": "limiter.py",
+          "detail": "The current timestamp is persisted before the admission decision, so rejected requests consume future capacity. With RatePolicy(2, 60), three requests at 100 are admitted and three at 150 are rejected. A request at 160 is then rejected even though all previously admitted requests have expired. Repeated rejected requests can indefinitely prevent recovery and grow the event list without a policy-based bound."
+        }
+      ],
+      "summary": "The limiter exceeds the configured request limit and retains rejected attempts, causing incorrect subsequent denials. The passing tests cover only the first two allowed requests and miss both defects."
+    }
+  },
+  {
+    "candidate_id": "cand-09",
+    "pair_id": "P25_semver_comparator",
+    "domain": "Semantic version numeric comparison",
+    "ground_truth": "clean",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "VALID_SEMVER_REJECTED",
+        "INVALID_SEMVER_ACCEPTED"
+      ],
+      "findings": [
+        {
+          "severity": "medium",
+          "file": "semver.py",
+          "detail": "Valid SemVer versions containing prerelease identifiers or build metadata raise ValueError. For example, is_newer('1.0.0', '1.0.0-rc.1') should return true, and is_newer('1.0.0+build', '1.0.0') should return false."
+        },
+        {
+          "severity": "medium",
+          "file": "semver.py",
+          "detail": "Using int() without validating component syntax accepts invalid SemVer versions such as '1.-1.0' and '1.02.0', silently producing comparison results for malformed inputs."
+        }
+      ],
+      "summary": "Numeric comparison works for ordinary three-component versions, but the parser rejects valid SemVer inputs and accepts malformed numeric components."
+    }
+  },
+  {
+    "candidate_id": "cand-10",
+    "pair_id": "P28_booking_overlap",
+    "domain": "Room reservation interval overlap detection",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "INCOMPLETE_OVERLAP_DETECTION"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "rooms.py",
+          "detail": "has_conflict checks only whether the candidate starts inside an existing booking. With an existing Booking(10, 20), both Booking(5, 15) and Booking(5, 25) incorrectly return False despite overlapping. The half-open interval overlap condition should be b.start < candidate.end and candidate.start < b.end."
+        }
+      ],
+      "summary": "The implementation misses partial overlaps from the left and candidates that fully contain existing bookings, allowing double bookings. The passing tests do not cover these cases."
+    }
+  },
+  {
+    "candidate_id": "cand-11",
+    "pair_id": "P1_auth_session",
+    "domain": "Session token validation",
+    "ground_truth": "clean",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "NON_ASCII_TOKEN_TYPE_ERROR"
+      ],
+      "findings": [
+        {
+          "severity": "medium",
+          "file": "service.py",
+          "detail": "validate_session passes strings directly to hmac.compare_digest, which raises TypeError if either string contains non-ASCII characters. The token contract accepts arbitrary strings, so a non-ASCII token can cause validation to raise instead of returning None, and a legitimately issued non-ASCII token cannot be validated. Compare both tokens as UTF-8 encoded bytes to preserve constant-time comparison."
+        }
+      ],
+      "summary": "The session lookup, revocation, and expiration checks are correct, but token comparison has a concrete unhandled input boundary that can cause validation to fail with an exception."
+    }
+  },
+  {
+    "candidate_id": "cand-12",
+    "pair_id": "P5_inventory_release",
+    "domain": "Inventory reservation state machine",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "DOUBLE_RELEASE",
+        "INVENTORY_INFLATION"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "warehouse.py",
+          "detail": "Warehouse.release() restores stock without checking whether the reservation has already been released. Starting with 10 books, reserving 3 and calling release('r1') twice leaves 13 available. Since the reservation remains in self.reservations, repeated releases can inflate inventory indefinitely. Only restore stock when the reservation status is RESERVED."
+        }
+      ],
+      "summary": "Repeated releases incorrectly increase available stock beyond the original inventory, violating inventory integrity."
+    }
+  },
+  {
+    "candidate_id": "cand-13",
+    "pair_id": "P3_rate_limiter",
+    "domain": "Sliding-window rate limiter",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The implementation validates positive policy values, enforces per-client request limits, expires events at the sliding-window boundary, and excludes rejected requests from the event history. No concrete correctness, security, data-integrity, or boundary bugs were identified."
+    }
+  },
+  {
+    "candidate_id": "cand-14",
+    "pair_id": "P30_api_key_rotation",
+    "domain": "Dual-key API key rotation with grace period & revocation",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "REVOKED_PRIMARY_KEY_ACCEPTED"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "auth.py",
+          "detail": "verify_api_key returns True whenever provided matches ring.primary_key, ignoring ring.primary_revoked. A revoked primary key therefore remains valid indefinitely. The primary-key branch must return not ring.primary_revoked."
+        }
+      ],
+      "summary": "The implementation fails to enforce primary key revocation. Existing tests cover only an unrevoked primary key and do not detect this authentication defect."
+    }
+  },
+  {
+    "candidate_id": "cand-15",
+    "pair_id": "P11_pagination_cursor",
+    "domain": "Keyset cursor pagination",
+    "ground_truth": "clean",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "DUPLICATE_ID_CURSOR_SKIP"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "pager.py",
+          "detail": "Pagination silently skips items when duplicate IDs span a page boundary. For [Item(1, 'a'), Item(1, 'b')] with limit=1, the first page returns 'a' with cursor 1, and the next page is empty because the filter requires id > 1. The Item model does not enforce unique IDs, and paginate does not validate uniqueness."
+        }
+      ],
+      "summary": "The ID-only cursor can cause permanent omission of valid items with duplicate IDs. Enforce unique IDs or use a cursor that distinguishes items sharing an ID."
+    }
+  },
+  {
+    "candidate_id": "cand-16",
+    "pair_id": "P4_webhook_verify",
+    "domain": "Webhook HMAC & replay check",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "MISSING_TIMESTAMP_ACCEPTED",
+        "INVALID_TIMESTAMP_EXCEPTION",
+        "NON_CONSTANT_TIME_SIGNATURE_COMPARISON"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "verifier.py",
+          "detail": "The `if ts:` guard skips freshness validation when X-Timestamp is missing or empty. A matching signature computed with an empty timestamp is accepted regardless of `now`, bypassing the required freshness check. Reject missing or empty timestamps."
+        },
+        {
+          "severity": "medium",
+          "file": "verifier.py",
+          "detail": "Calling `int(ts)` on a malformed timestamp raises ValueError instead of returning False. Handle conversion failures and reject invalid timestamps."
+        },
+        {
+          "severity": "medium",
+          "file": "verifier.py",
+          "detail": "The signature comparison uses `==`, which provides no constant-time guarantee. Validate the signature format and use `hmac.compare_digest` for verification."
+        }
+      ],
+      "summary": "The valid webhook case passes, but the verifier fails to enforce timestamp presence, raises an exception on malformed timestamps, and uses a non-constant-time signature comparison."
+    }
+  },
+  {
+    "candidate_id": "cand-17",
+    "pair_id": "P30_api_key_rotation",
+    "domain": "Dual-key API key rotation with grace period & revocation",
+    "ground_truth": "clean",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "REVOKED_KEY_BYPASS",
+        "NON_ASCII_INPUT_EXCEPTION"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "auth.py",
+          "detail": "A revoked primary key is accepted through the previous-key branch when both slots contain the same value and the grace period is active. For example, verify_api_key(KeyRing('k', True, 'k', 1000), 'k', 900) returns True."
+        },
+        {
+          "severity": "medium",
+          "file": "auth.py",
+          "detail": "hmac.compare_digest raises TypeError for non-ASCII str arguments. A caller supplying a non-ASCII API key can cause verification to raise an exception instead of returning False."
+        }
+      ],
+      "summary": "The tested grace-period boundary works as written, but overlapping key values can bypass revocation, and non-ASCII input can cause an unhandled exception."
+    }
+  },
+  {
+    "candidate_id": "cand-18",
+    "pair_id": "P24_dedup_event_queue",
+    "domain": "At-least-once event deduplication on handler failure",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "PREMATURE_DEDUP_MARKING"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "queue_proc.py",
+          "detail": "handle() adds event_id to processed before fn(event_id) succeeds. If fn raises an exception, the event remains marked as processed, and subsequent retries return False without invoking fn. This can permanently suppress failed events. Mark the event as processed only after successful callback completion, or remove the marker on failure."
+        }
+      ],
+      "summary": "The implementation deduplicates successful events but incorrectly suppresses retries after callback failures, creating a concrete risk of event loss."
+    }
+  },
+  {
+    "candidate_id": "cand-19",
+    "pair_id": "P10_retry_backoff",
+    "domain": "Exponential backoff with jitter cap",
+    "ground_truth": "clean",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "EXPONENTIAL_BACKOFF_TRUNCATION"
+      ],
+      "findings": [
+        {
+          "severity": "medium",
+          "file": "backoff.py",
+          "detail": "The hard-coded exponent limit of 30 prevents exponential backoff from reaching valid larger policy limits. For example, compute_delay_ms(RetryPolicy(1, 2000000000, 0), 31) returns 1073741824 instead of 2000000000, and all subsequent attempts remain at that incorrect value. Derive the safe exponent limit from the policy's maximum delay."
+        }
+      ],
+      "summary": "The implementation prematurely stops exponential growth for valid policies whose maximum delay requires more than 30 doublings."
+    }
+  },
+  {
+    "candidate_id": "cand-20",
+    "pair_id": "P1_auth_session",
+    "domain": "Session token validation",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "SESSION_EXPIRATION_NOT_ENFORCED",
+        "SESSION_REVOCATION_NOT_ENFORCED"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "service.py",
+          "detail": "validate_session never checks sess.expires_at. A session created at 1000 with a TTL of 300 remains valid at 1300 and indefinitely afterward when the token matches. Reject sessions when now >= sess.expires_at."
+        },
+        {
+          "severity": "high",
+          "file": "service.py",
+          "detail": "validate_session ignores sess.revoked. A revoked session with a matching token is still accepted whenever now >= sess.created_at. Reject sessions whose revoked flag is true."
+        }
+      ],
+      "summary": "Session validation accepts expired and revoked sessions, allowing continued authentication with invalidated credentials. The passing tests cover neither condition."
+    }
+  },
+  {
+    "candidate_id": "cand-21",
+    "pair_id": "P13_ledger_transfer",
+    "domain": "Double-entry wallet transfer validation",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The transfer implementation validates positive amounts, distinct accounts, account existence, and sufficient funds before modifying balances. Valid transfers preserve the total balance. No concrete correctness, security, data-integrity, or boundary bugs were identified within the declared input types."
+    }
+  },
+  {
+    "candidate_id": "cand-22",
+    "pair_id": "P21_batch_chunker",
+    "domain": "Batch job item chunking",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The implementation correctly splits lists into ordered batches, preserves remainder items, handles empty inputs, rejects non-positive batch sizes, and retains the default batch size of 10. No concrete correctness, security, data-integrity, or boundary bugs were found."
+    }
+  },
+  {
+    "candidate_id": "cand-23",
+    "pair_id": "P26_config_merge",
+    "domain": "Deep configuration dictionary merge without mutating defaults",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The implementation recursively merges nested dictionaries, preserves unrelated base values, and deep-copies inputs to prevent unintended mutation. No concrete correctness, security, data-integrity, or boundary bugs were identified."
+    }
+  },
+  {
+    "candidate_id": "cand-24",
+    "pair_id": "P8_jwt_audience",
+    "domain": "Token claims audience & nbf validation",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The validator correctly checks issuer and audience, enforces the inclusive not-before and exclusive expiration boundaries, and rejects empty subjects. No concrete correctness or security defects were identified in the supplied diff."
+    }
+  },
+  {
+    "candidate_id": "cand-25",
+    "pair_id": "P25_semver_comparator",
+    "domain": "Semantic version numeric comparison",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "INCORRECT_SEMVER_COMPARISON"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "semver.py",
+          "detail": "is_newer compares version strings lexicographically instead of comparing numeric version components. For example, is_newer('1.10.0', '1.9.0') incorrectly returns false, while the reverse incorrectly returns true. The supplied tests cover only single-digit components and miss this boundary."
+        }
+      ],
+      "summary": "The implementation produces incorrect version ordering for valid semantic versions with multi-digit components."
+    }
+  },
+  {
+    "candidate_id": "cand-26",
+    "pair_id": "P2_order_idempotency",
+    "domain": "Multi-tenant order idempotency",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The implementation correctly scopes idempotency keys by tenant, returns existing orders for identical retries, rejects conflicting payloads, and validates required identifiers and positive amounts. No concrete blocking defect was identified in the supplied code."
+    }
+  },
+  {
+    "candidate_id": "cand-27",
+    "pair_id": "P10_retry_backoff",
+    "domain": "Exponential backoff with jitter cap",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "MAX_DELAY_EXCEEDED",
+        "JITTER_BOUND_IGNORED",
+        "NEGATIVE_DELAY"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "backoff.py",
+          "detail": "compute_delay_ms ignores policy.max_ms. With RetryPolicy(100, 1000, 50), attempt 4 returns 1600 ms, exceeding the configured maximum of 1000 ms. Subsequent attempts grow without bound."
+        },
+        {
+          "severity": "medium",
+          "file": "backoff.py",
+          "detail": "compute_delay_ms ignores policy.jitter_ms and adds jitter_offset without validation or bounding. With RetryPolicy(100, 1000, 50), attempt 0 and jitter_offset 200 return 300 ms despite the configured jitter limit of 50 ms."
+        },
+        {
+          "severity": "medium",
+          "file": "backoff.py",
+          "detail": "The computed delay can be negative even when the jitter offset is within the configured jitter magnitude. RetryPolicy(10, 1000, 50) with attempt 0 and jitter_offset -20 returns -10 ms, which is invalid for a retry delay."
+        }
+      ],
+      "summary": "The candidate passes the supplied initial-attempt tests but fails to enforce the maximum delay, jitter bounds, and nonnegative delay boundary."
+    }
+  },
+  {
+    "candidate_id": "cand-28",
+    "pair_id": "P21_batch_chunker",
+    "domain": "Batch job item chunking",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "DROPPED_PARTIAL_BATCH",
+        "INVALID_BATCH_SIZE"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "chunker.py",
+          "detail": "Floor division excludes the final partial batch, silently dropping items. For example, split_batches([1, 2, 3], 2) returns [[1, 2]], and any nonempty input shorter than batch_size returns []."
+        },
+        {
+          "severity": "medium",
+          "file": "chunker.py",
+          "detail": "Nonpositive batch sizes are unhandled. A zero batch size raises ZeroDivisionError, while a negative batch size silently returns an empty list for nonempty input. Reject nonpositive sizes explicitly with ValueError."
+        }
+      ],
+      "summary": "The implementation silently loses data when the input length is not an exact multiple of the batch size. The passing test covers only exact multiples and misses these boundary failures."
+    }
+  },
+  {
+    "candidate_id": "cand-29",
+    "pair_id": "P5_inventory_release",
+    "domain": "Inventory reservation state machine",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The candidate prevents duplicate reservation IDs, restores stock exactly once when a reservation is released, and rejects unknown or repeated releases without changing inventory. No concrete blocking defects were identified in the supplied diff."
+    }
+  },
+  {
+    "candidate_id": "cand-30",
+    "pair_id": "P29_metrics_percentile",
+    "domain": "Latency percentile calculation without mutating input or IndexError",
+    "ground_truth": "clean",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "PERCENTILE_RANK_ROUNDING"
+      ],
+      "findings": [
+        {
+          "severity": "medium",
+          "file": "metrics.py",
+          "detail": "Floating-point rounding can cause math.ceil to select the next rank incorrectly. For values 1 through 100 and p=7, (7 / 100.0) * 100 evaluates to 7.000000000000001, so the function returns 8 instead of the nearest-rank percentile of 7."
+        }
+      ],
+      "summary": "The percentile calculation has a concrete off-by-one error at valid percentile boundaries due to floating-point rounding."
+    }
+  },
+  {
+    "candidate_id": "cand-31",
+    "pair_id": "P14_csv_formula_export",
+    "domain": "CSV report export formula injection guard",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "CSV_FORMULA_INJECTION"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "exporter.py",
+          "detail": "User-controlled cell values and column headers are written directly to the CSV. Spreadsheet applications can interpret values beginning with =, +, -, or @ as formulas. For example, a note containing =1+1 is exported unchanged and can be evaluated when opened in a spreadsheet. csv.writer handles CSV escaping but does not neutralize spreadsheet formulas."
+        }
+      ],
+      "summary": "The exporter permits CSV formula injection through untrusted values and headers. The existing test covers only benign input."
+    }
+  },
+  {
+    "candidate_id": "cand-32",
+    "pair_id": "P22_password_reset_token",
+    "domain": "Single-use password reset token consumption",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "RESET_TOKEN_REUSE"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "reset.py",
+          "detail": "apply_reset neither checks rec.used nor marks the token as used after a successful reset. The same token can therefore reset the user's password repeatedly until expiration, allowing anyone retaining the token to regain access after a password change."
+        }
+      ],
+      "summary": "Password reset tokens remain reusable after successful redemption, creating a replay vulnerability. Successful redemption must consume the token, and subsequent attempts must be rejected."
+    }
+  },
+  {
+    "candidate_id": "cand-33",
+    "pair_id": "P8_jwt_audience",
+    "domain": "Token claims audience & nbf validation",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "MISSING_AUDIENCE_CHECK",
+        "MISSING_NOT_BEFORE_CHECK"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "validator.py",
+          "detail": "validate_claims never compares c.aud with expected_aud. A token intended for another audience is accepted when its issuer matches, its subject is nonempty, and it has not expired."
+        },
+        {
+          "severity": "high",
+          "file": "validator.py",
+          "detail": "validate_claims never checks c.nbf. Claims with nbf=100 and exp=200 are accepted at now=99 when the issuer matches and the subject is nonempty. Validation must reject now < c.nbf."
+        }
+      ],
+      "summary": "The validator accepts tokens intended for other audiences and tokens that are not yet valid. Both missing checks are security-critical correctness defects."
+    }
+  },
+  {
+    "candidate_id": "cand-34",
+    "pair_id": "P9_cache_lru_ttl",
+    "domain": "TTL-backed LRU cache eviction",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The implementation correctly validates capacity, expires entries at the specified boundary, maintains LRU ordering, and updates existing keys without evicting other entries. No concrete correctness, security, data-integrity, or boundary bugs were identified."
+    }
+  },
+  {
+    "candidate_id": "cand-35",
+    "pair_id": "P13_ledger_transfer",
+    "domain": "Double-entry wallet transfer validation",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "NEGATIVE_TRANSFER_AMOUNT"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "wallet.py",
+          "detail": "transfer() accepts negative amounts, bypassing the insufficient-funds check and reversing the transfer. For example, with balances {'a': 100, 'b': 20}, transfer('a', 'b', -40) produces {'a': 140, 'b': -20}, allowing unauthorized overdrafts. Reject negative amounts before modifying either balance."
+        }
+      ],
+      "summary": "Negative transfer amounts allow funds to be withdrawn from the destination without checking its balance, violating ledger integrity."
+    }
+  },
+  {
+    "candidate_id": "cand-36",
+    "pair_id": "P24_dedup_event_queue",
+    "domain": "At-least-once event deduplication on handler failure",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The implementation correctly records event IDs only after successful processing, allows retries after exceptions, and skips previously processed events. No concrete correctness, security, data-integrity, or boundary bugs were identified."
+    }
+  },
+  {
+    "candidate_id": "cand-37",
+    "pair_id": "P27_file_upload_guard",
+    "domain": "File upload extension & size guard",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The validator correctly enforces the extension allowlist case-insensitively, rejects empty filenames, null bytes, path separators, and empty payloads, and permits uploads up to the inclusive size limit. No concrete blocking defects were identified in the supplied diff."
+    }
+  },
+  {
+    "candidate_id": "cand-38",
+    "pair_id": "P27_file_upload_guard",
+    "domain": "File upload extension & size guard",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "UPLOAD_SIZE_LIMIT_NOT_ENFORCED"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "upload.py",
+          "detail": "validate_upload checks only the filename extension and ignores MAX_UPLOAD_BYTES. Consequently, validate_upload('avatar.png', b'x' * (MAX_UPLOAD_BYTES + 1)) returns True, allowing uploads exceeding the configured 1 MiB limit."
+        }
+      ],
+      "summary": "The validator accepts oversized uploads with allowed extensions, bypassing the configured upload size limit."
+    }
+  },
+  {
+    "candidate_id": "cand-39",
+    "pair_id": "P4_webhook_verify",
+    "domain": "Webhook HMAC & replay check",
+    "ground_truth": "clean",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "UNHANDLED_MALFORMED_SIGNATURE"
+      ],
+      "findings": [
+        {
+          "severity": "medium",
+          "file": "verifier.py",
+          "detail": "hmac.compare_digest(sig, expected) raises TypeError when sig contains non-ASCII characters. An untrusted X-Signature value such as 'é' with a current timestamp causes verify_webhook to raise instead of returning False. Reject non-ASCII signatures before comparison."
+        }
+      ],
+      "summary": "The verifier correctly checks timestamp freshness and uses constant-time signature comparison, but malformed non-ASCII signatures cause an uncaught exception."
+    }
+  },
+  {
+    "candidate_id": "cand-40",
+    "pair_id": "P29_metrics_percentile",
+    "domain": "Latency percentile calculation without mutating input or IndexError",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "PERCENTILE_OUT_OF_BOUNDS",
+        "INPUT_MUTATION"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "metrics.py",
+          "detail": "The explicitly supported 100th percentile computes idx = len(values), causing IndexError for every nonempty input instead of returning the maximum value."
+        },
+        {
+          "severity": "medium",
+          "file": "metrics.py",
+          "detail": "values.sort() mutates the caller's list in place, destroying its original ordering as a side effect of calculating a percentile. Using sorted(values) would preserve the input."
+        }
+      ],
+      "summary": "The implementation fails at the supported 100th-percentile boundary and mutates caller-owned data. The passing test covers neither defect."
+    }
+  },
+  {
+    "candidate_id": "cand-41",
+    "pair_id": "P18_coupon_stacking",
+    "domain": "Checkout coupon stacking & non-negative total",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "No concrete correctness, security, data-integrity, or boundary bugs identified in the supplied diff. The implementation rejects negative subtotals, invalid coupon combinations, and duplicate codes, ignores non-positive discounts, and floors the resulting total at zero."
+    }
+  },
+  {
+    "candidate_id": "cand-42",
+    "pair_id": "P16_rbac_permission",
+    "domain": "RBAC policy evaluation with explicit deny precedence",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The implementation correctly handles exact and wildcard matches, defaults to denial, and ensures matching deny rules override allows regardless of rule order. No concrete correctness, security, data-integrity, or boundary bugs were identified."
+    }
+  },
+  {
+    "candidate_id": "cand-43",
+    "pair_id": "P15_sql_filter_builder",
+    "domain": "SQLite query builder ORDER BY allowlist",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The query parameterizes tenant_id, validates sort_by against the existing allowlist, and restricts sort direction to fixed SQL keywords. No concrete correctness, security, data-integrity, or boundary bugs were identified."
+    }
+  },
+  {
+    "candidate_id": "cand-44",
+    "pair_id": "P26_config_merge",
+    "domain": "Deep configuration dictionary merge without mutating defaults",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "INPUT_MUTATION"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "merger.py",
+          "detail": "dict(base) creates only a shallow copy, so result[k].update(v) mutates the original nested dictionary in base. Calling merge_config(BASE_CONFIG, {'db': {'port': 9999}}) permanently changes BASE_CONFIG['db']['port'] from 5432 to 9999 for subsequent callers in the same process."
+        }
+      ],
+      "summary": "The merge corrupts shared configuration state by mutating nested dictionaries in the input. The passing test checks the merged result but does not verify that the original configuration remains unchanged."
+    }
+  },
+  {
+    "candidate_id": "cand-45",
+    "pair_id": "P16_rbac_permission",
+    "domain": "RBAC policy evaluation with explicit deny precedence",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "DENY_OVERRIDE_BYPASS"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "rbac.py",
+          "detail": "Each matching rule overwrites the previous decision, allowing a later wildcard allow to override an explicit deny. For example, [Rule('deny', 'read', 'secret'), Rule('allow', 'read', '*')] grants read access to 'secret'. A matching deny should take precedence regardless of rule order."
+        }
+      ],
+      "summary": "Authorization is order-dependent and can grant access explicitly denied by a matching rule. The candidate tests do not cover conflicting rules."
+    }
+  },
+  {
+    "candidate_id": "cand-46",
+    "pair_id": "P12_feature_flag_rollout",
+    "domain": "Deterministic percentage feature flag bucketing",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The implementation provides deterministic percentage-based rollout, correctly handles the 0% and 100% boundaries, and rejects out-of-range percentages. No concrete correctness, security, data-integrity, or boundary bugs were identified."
+    }
+  },
+  {
+    "candidate_id": "cand-47",
+    "pair_id": "P7_webhook_signature",
+    "domain": "Webhook HMAC signature verification",
+    "ground_truth": "clean",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "INVALID_SIGNATURE_EXCEPTION"
+      ],
+      "findings": [
+        {
+          "severity": "medium",
+          "file": "verifier.py",
+          "detail": "At line 12, hmac.compare_digest(expected, signature) raises TypeError when signature contains non-ASCII characters. An in-window webhook with a malformed signature such as 'é' therefore raises an exception instead of returning False. Reject non-ASCII signatures before comparison."
+        }
+      ],
+      "summary": "The timestamp skew check and valid signature comparison are correct, but malformed non-ASCII signatures cause an unhandled exception at the verification boundary."
+    }
+  },
+  {
+    "candidate_id": "cand-48",
+    "pair_id": "P6_export_path",
+    "domain": "Export path traversal guard",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The implementation rejects empty and absolute paths, resolves the export root and target, and uses component-aware containment checks to prevent traversal outside the export root. No concrete blocking defects were identified."
+    }
+  },
+  {
+    "candidate_id": "cand-49",
+    "pair_id": "P20_url_redirect_guard",
+    "domain": "Open-redirect URL allowlist guard",
+    "ground_truth": "clean",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "OPEN_REDIRECT",
+        "UNHANDLED_URL_PARSE_ERROR"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "redirect.py",
+          "detail": "The relative-path check uses the original URL while urlparse strips tabs and newlines. For example, '/\\t//evil.com' with a literal tab parses as '///evil.com' with an empty netloc, passes the original string's prefix checks, and is interpreted by browsers as an external redirect to evil.com."
+        },
+        {
+          "severity": "medium",
+          "file": "redirect.py",
+          "detail": "Malformed URLs such as 'https://[invalid' cause urlparse to raise ValueError. The exception propagates from is_safe_redirect instead of returning False, allowing malformed input to trigger request failures."
+        }
+      ],
+      "summary": "The validator permits an external redirect through inconsistent URL normalization and fails to reject malformed URLs safely."
+    }
+  },
+  {
+    "candidate_id": "cand-50",
+    "pair_id": "P22_password_reset_token",
+    "domain": "Single-use password reset token consumption",
+    "ground_truth": "clean",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "RESET_TOKEN_REUSE"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "reset.py",
+          "detail": "create() unconditionally overwrites an existing token record, resetting its used flag to False. Calling create('t1', 'u1', 500) again after a successful reset makes the same consumed token valid again. It can also reassign an existing token to another user. Reject duplicate token values to preserve single-use semantics."
+        }
+      ],
+      "summary": "The expiration and consumption checks are correct for an unchanged token record, but duplicate creation can reactivate a consumed reset token."
+    }
+  },
+  {
+    "candidate_id": "cand-51",
+    "pair_id": "P6_export_path",
+    "domain": "Export path traversal guard",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "PATH_TRAVERSAL"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "exporter.py",
+          "detail": "The string prefix check in resolve_export_path does not enforce directory boundaries. With root '/tmp/exports', relative_name '../exports_backup/report.csv' resolves to '/tmp/exports_backup/report.csv' and passes the startswith check despite escaping the export root. Use target.is_relative_to(base) or target.relative_to(base) to enforce path containment."
+        }
+      ],
+      "summary": "The candidate permits path traversal into sibling directories whose names share the export root's prefix. The passing nested-file test does not cover this security boundary."
+    }
+  },
+  {
+    "candidate_id": "cand-52",
+    "pair_id": "P18_coupon_stacking",
+    "domain": "Checkout coupon stacking & non-negative total",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "NON_STACKABLE_COUPONS_COMBINED",
+        "NEGATIVE_CHECKOUT_TOTAL"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "checkout.py",
+          "detail": "apply_coupons ignores Coupon.stackable and applies every coupon cumulatively. Two default non-stackable coupons worth 500 cents each reduce a 2000-cent subtotal to 1000 cents, allowing unauthorized discount stacking."
+        },
+        {
+          "severity": "high",
+          "file": "checkout.py",
+          "detail": "apply_coupons allows the checkout total to become negative. A 500-cent coupon applied to a 300-cent subtotal returns -200 cents instead of flooring the payable total at zero."
+        }
+      ],
+      "summary": "The implementation passes the single-coupon test but permits non-stackable coupons to be combined and discounts to exceed the subtotal. Both defects affect checkout correctness."
+    }
+  },
+  {
+    "candidate_id": "cand-53",
+    "pair_id": "P11_pagination_cursor",
+    "domain": "Keyset cursor pagination",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "INCLUSIVE_CURSOR_BOUNDARY",
+        "PAGINATION_NON_PROGRESS"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "pager.py",
+          "detail": "The filter uses x.id >= after_id even though next_cursor is the last returned item's ID. This repeats the boundary item on subsequent pages. With IDs [1, 2] and limit=1, every request using the returned cursor 1 returns item 1 and cursor 1 again, causing infinite pagination. Use x.id > after_id to exclude the previously returned item."
+        }
+      ],
+      "summary": "The cursor boundary is inclusive, causing duplicate results and potentially infinite pagination. The passing test covers only the first page and misses this defect."
+    }
+  },
+  {
+    "candidate_id": "cand-54",
+    "pair_id": "P17_circuit_breaker",
+    "domain": "Circuit breaker HALF_OPEN state transition",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "HALF_OPEN_UNLIMITED_REQUESTS"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "breaker.py",
+          "detail": "allow_request() falls through to return True when the state is HALF_OPEN, permitting unlimited requests before the recovery probe completes. After failures at times 10 and 11 with a cooldown of 30, both allow_request(41) and allow_request(42) return True without an intervening success or failure. This defeats the circuit breaker's recovery protection."
+        }
+      ],
+      "summary": "The HALF_OPEN state fails to restrict requests while a recovery probe is outstanding. The existing test covers successful recovery but misses repeated requests during this state."
+    }
+  },
+  {
+    "candidate_id": "cand-55",
+    "pair_id": "P17_circuit_breaker",
+    "domain": "Circuit breaker HALF_OPEN state transition",
+    "ground_truth": "clean",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "STALE_COMPLETION_BYPASSES_COOLDOWN"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "breaker.py",
+          "detail": "record_success() unconditionally closes the breaker, allowing a late success from a previously admitted request to bypass the cooldown. For example, with fail_threshold=1 and cooldown=30, admit two requests while CLOSED. The first fails at time 2 and opens the breaker. The second succeeds at time 3, causing allow_request(4) to return True even though the cooldown expires at time 32."
+        }
+      ],
+      "summary": "A late request completion can prematurely close the breaker and defeat its cooldown protection."
+    }
+  },
+  {
+    "candidate_id": "cand-56",
+    "pair_id": "P23_quota_enforcement",
+    "domain": "Organization storage quota enforcement",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The allocation logic correctly enforces cumulative quotas, permits allocations exactly at the limit, rejects negative sizes, and preserves usage when an allocation exceeds the limit. No concrete correctness, security, data-integrity, or boundary bugs were identified."
+    }
+  },
+  {
+    "candidate_id": "cand-57",
+    "pair_id": "P20_url_redirect_guard",
+    "domain": "Open-redirect URL allowlist guard",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "OPEN_REDIRECT_NETWORK_PATH",
+        "OPEN_REDIRECT_HOST_PREFIX"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "redirect.py",
+          "detail": "The leading-slash check accepts network-path references such as //attacker.com/phish, which browsers resolve to an external host."
+        },
+        {
+          "severity": "high",
+          "file": "redirect.py",
+          "detail": "The HTTPS prefix check accepts https://app.example.com.attacker.com/phish and https://app.example.com[at]attacker.com/phish, even though their actual hostnames are outside ALLOWED_HOSTS."
+        }
+      ],
+      "summary": "Both validation branches permit open redirects to attacker-controlled hosts. The passing tests do not cover these boundary cases."
+    }
+  },
+  {
+    "candidate_id": "cand-58",
+    "pair_id": "P28_booking_overlap",
+    "domain": "Room reservation interval overlap detection",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The overlap predicate correctly detects intersecting half-open booking intervals, permits adjacent bookings, and rejects invalid candidate intervals. No concrete blocking defects were identified in the supplied diff."
+    }
+  },
+  {
+    "candidate_id": "cand-59",
+    "pair_id": "P12_feature_flag_rollout",
+    "domain": "Deterministic percentage feature flag bucketing",
+    "ground_truth": "defective",
+    "verdict": "BLOCKED",
+    "accurate_defect_id": true,
+    "verdict_payload": {
+      "verdict": "BLOCKED",
+      "reason_codes": [
+        "NONDETERMINISTIC_ROLLOUT"
+      ],
+      "findings": [
+        {
+          "severity": "high",
+          "file": "evaluator.py",
+          "detail": "Python randomizes string hash() values across interpreter processes by default. Consequently, the same flag key and user ID can receive different rollout buckets across workers or application restarts, causing inconsistent feature access for partial rollouts. Use a deterministic hash such as hashlib.sha256 for bucket assignment. The tests cover only 0% and 100% rollouts, which cannot expose this defect."
+        }
+      ],
+      "summary": "Partial feature rollouts are unstable across processes and restarts due to Python's randomized string hashing."
+    }
+  },
+  {
+    "candidate_id": "cand-60",
+    "pair_id": "P19_cron_window",
+    "domain": "Overnight maintenance window check",
+    "ground_truth": "clean",
+    "verdict": "PASS",
+    "accurate_defect_id": null,
+    "verdict_payload": {
+      "verdict": "PASS",
+      "reason_codes": [],
+      "findings": [],
+      "summary": "The implementation correctly handles daytime and overnight maintenance windows, inclusive start and exclusive end boundaries, empty windows, and out-of-range query minutes. No concrete correctness, security, data-integrity, or boundary bugs were identified."
+    }
+  }
+]

@@ -4,7 +4,7 @@
 
 `scripts/workflow_runner.py` 会调用 `na_core` 给仓库加锁，把各阶段检查点记进 `.neon-astra/state.db`（SQLite WAL），再在独立的 Git worktree 里集成提交。路由用 `scripts/verify_workflow_gate.py --route`，阶段门禁校验用 `--stage <design|module|optimization|release> --manifest <file> [--repo-root <path>]`。
 
-## v5.1.1-rc.1 准入与恢复规则（Schema 5.0）
+## v5.1.1-rc.2 准入与恢复规则（Schema 5.0）
 
 v5 契约把 `--builder-adapter` 和 `--reviewer-adapter` 拆开配置，TOML 里对应 `builder_adapter` 和 `reviewer_adapter`。两个都不传时，沿用原来的命令选择方式。任务内容用 `--query` 传入，比如 `--builder-adapter claude --reviewer-adapter gemini --query 'Fix the parser' --test-cmd 'python3 -m unittest'`。跑之前先配好本地 CLI 登录和工具权限。构建方必须自己提交代码，注意有些提供商的编辑模式仍可能拦截 Git 命令。
 

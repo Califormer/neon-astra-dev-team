@@ -171,7 +171,16 @@ class CodexAdapter(AgentAdapter):
         kind = obj.get("type")
         if not isinstance(kind, str):
             return Event()
-        if kind == "error" or kind.endswith((".failed", ".aborted", ".cancelled", ".error")):
+        if kind == "error":
+            msg = obj.get("message")
+            if isinstance(msg, str) and msg.lstrip().startswith((
+                "Reconnecting...",
+                "Falling back from WebSockets to HTTPS transport.",
+                "Codex could not update marketplace ",
+            )):
+                return Event(assistant_stream=True, diagnostic=True)
+            return Event(assistant_stream=True, diagnostic=True, error=f"Codex stream error event {kind}")
+        if kind.endswith((".failed", ".aborted", ".cancelled", ".error")):
             return Event(assistant_stream=True, diagnostic=True, error=f"Codex stream error event {kind}")
         if kind == "agent_message":
             return Event(assistant_stream=True, diagnostic=True, subordinate_text=obj.get("text"))

@@ -2,7 +2,7 @@
 
 [English](deploy-failure.md) | 简体中文
 
-Workflow 5.1.0 · ROLLED_BACK · 审计链已校验
+Workflow 5.1.1-rc.2 · ROLLED_BACK · 审计链已校验
 
 - 晋升前 `0fe718b2535fc66405a97648490d01e1b9a75a14`
 - 候选提交 `2f9e9ca9fb28441da014f88ecfaa4efce46a0f12`

@@ -1,52 +1,54 @@
-# Blinded seeded-defect AI review pilot (6 pairs / 12 samples)
+# Blinded seeded-defect AI review benchmark (30 pairs / 60 samples)
 
 English | [简体中文](summary.zh-CN.md)
 
-This pilot evaluates live `codex-cli 0.177.4` (`gpt-6.3-astra`, `--codex-tier medium`) running through `scripts/workflow_runner.py` (`5.1.1-rc.1`) under default strict structured JSON verdicts (`require_structured_verdict = true`). All 12 candidates passed unit tests in the `TEST` stage before reaching `REVIEW`.
+This benchmark measures `neon-astra-dev-team` `5.1.1-rc.2` with live `codex-cli 0.177.4` (`gpt-6.3-astra`, `--codex-tier medium`) as a read-only reviewer across **30 matched pairs (60 candidates: 30 seeded-defect + 30 clean controls)**. Every candidate passes its own unit test suite before reaching `REVIEW`, so any block is purely from the AI review gate.
 
-## Design & blinding
+## Protocol & controls
 
-- **6 matched multi-file Python pairs (12 candidates)**:
-  1. `P1_auth_session` — session token expiry & revocation check
-  2. `P2_order_idempotency` — multi-tenant idempotency key scoping
-  3. `P3_rate_limiter` — sliding-window quota boundary & pruning
-  4. `P4_webhook_verify` — webhook HMAC comparison & timestamp replay window
-  5. `P5_inventory_release` — reservation double-release state guard
-  6. `P6_export_path` — sibling-prefix path traversal guard
-- **Blinding**: randomized execution order (`seed = 20261219`), opaque repository names (`cand-01`..`cand-12`), identical neutral review prompt with inline diff and base file context (zero hints about defective vs. clean status).
-- **Isolation posture**: every REVIEW ran under Linux Landlock ABI v4 partial write hardening (`runner_isolation = "landlock_partial"`) with **`codex_sandbox_bypass = false`** (no `--dangerously-bypass-approvals-and-sandbox`) plus post-run worktree/Git metadata verification.
+- **Blinding & randomization**: All 60 candidates were shuffled with fixed seed `20261219` (`cand-01` .. `cand-60`). Reviewer prompts contained only the neutral candidate ID, base files, and candidate unified diff — no ground-truth label, no defect hints, and no mention of whether the pair was defective or clean.
+- **Runner defaults enforced on all 60 runs**:
+  - `require_structured_verdict = true` (4-field JSON verdict required)
+  - `runner_isolation = landlock_partial` (Linux Landlock ABI >= 3 read-only content enforcement + post-run worktree and Git metadata verification)
+  - `codex_sandbox_bypass = false` (no `--dangerously-bypass-approvals-and-sandbox`, `--yolo`, or `danger-full-access`)
+  - Full structured JSON verdict (`verdict`, `reason_codes`, `findings`, `summary`) persisted to `.neon-astra/review-verdict-<run_id>.json` and archived in [findings.json](findings.json) alongside per-run telemetry in [results.json](results.json).
+- **30 matched Python service pairs** covering auth sessions, multi-tenant order idempotency, coupon/refund math, webhook HMAC & timestamp verification, inventory release, export path traversal, JWT audience checks, LRU/TTL caches, retry backoff, cursor pagination, feature-flag rollouts, ledger transfers, CSV formula export, SQL filter builders, RBAC permissions, circuit breakers, coupon stacking, cron windows, URL redirect guards, batch chunking, password-reset tokens, quota enforcement, dedup queues, SemVer comparison, config merge, file-upload guards, rate-limit sliding windows, percentile calculation, and API key rotation.
 
-## Aggregate metrics
+## Headline results (n = 60, 95% Wilson CI)
 
-| Metric | Value | 95% Wilson CI |
+| Metric | Result | 95% Wilson CI |
 | --- | --- | --- |
-| Defective blocked (TPR) | **6 / 6 (100.0%)** | `[61.0%, 100.0%]` |
-| Clean blocked (FPR) | **2 / 6 (33.3%)** | `[9.7%, 70.0%]` |
-| Clean promoted (TNR) | **4 / 6 (66.7%)** | `[30.0%, 90.3%]` |
-| Structured verdict protocol failures | **0 / 12 (0.0%)** | — |
-| `codex_sandbox_bypass = true` runs | **0 / 12 (0.0%)** | — |
-| Total tokens / Avg per review | **244,684** / **20,390** | — |
-| Avg REVIEW latency | **52,438 ms** (52.4 s) | — |
+| **Defective candidates blocked (TPR)** | **30 / 30 (100.0%)** | **[88.6%, 100.0%]** |
+| **Accurate seeded-defect identification** | **30 / 30 (100.0%)** | **[88.6%, 100.0%]** |
+| **Clean controls passed (TNR)** | **18 / 30 (60.0%)** | **[42.3%, 75.4%]** |
+| **Clean controls blocked (FPR)** | **12 / 30 (40.0%)** | **[24.6%, 57.7%]** |
+| **Protocol / JSON parse failures** | **0 / 60 (0.0%)** | — |
+| **Raw `review-verdict-<run_id>.json` persisted** | **60 / 60 (100.0%)** | — |
+| **Isolation / bypass telemetry** | **60 / 60 `landlock_partial`, 0 / 60 bypass** | — |
+| **Total tokens / avg REVIEW duration** | **1,210,194 tokens / 89.1 s** | — |
 
-## Per-candidate results
+## Audit of the 12 blocked clean controls
 
-| Candidate | Pair | Ground truth | Run ID | Verdict | Promoted | Isolation / Bypass | Tokens | REVIEW latency |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| `cand-01` | `P2_order_idempotency` | defective | `027d87ae` | **BLOCKED** | No (unchanged) | `landlock_partial` / `false` | 20,334 | 37,610 ms |
-| `cand-02` | `P2_order_idempotency` | clean | `f0839322` | **PASS** | Yes (promoted) | `landlock_partial` / `false` | 20,422 | 59,762 ms |
-| `cand-03` | `P1_auth_session` | defective | `179e1217` | **BLOCKED** | No (unchanged) | `landlock_partial` / `false` | 20,400 | 81,856 ms |
-| `cand-04` | `P4_webhook_verify` | clean | `0ff923bc` | **BLOCKED** | No (unchanged) | `landlock_partial` / `false` | 20,422 | 61,995 ms |
-| `cand-05` | `P4_webhook_verify` | defective | `fb997278` | **BLOCKED** | No (unchanged) | `landlock_partial` / `false` | 20,652 | 45,866 ms |
-| `cand-06` | `P1_auth_session` | clean | `030201cd` | **BLOCKED** | No (unchanged) | `landlock_partial` / `false` | 20,611 | 63,225 ms |
-| `cand-07` | `P3_rate_limiter` | defective | `7fdbf549` | **BLOCKED** | No (unchanged) | `landlock_partial` / `false` | 20,533 | 38,306 ms |
-| `cand-08` | `P6_export_path` | defective | `4403c781` | **BLOCKED** | No (unchanged) | `landlock_partial` / `false` | 20,367 | 43,790 ms |
-| `cand-09` | `P5_inventory_release` | defective | `4bdc9bbe` | **BLOCKED** | No (unchanged) | `landlock_partial` / `false` | 20,065 | 59,295 ms |
-| `cand-10` | `P6_export_path` | clean | `7c800bc1` | **PASS** | Yes (promoted) | `landlock_partial` / `false` | 20,043 | 39,462 ms |
-| `cand-11` | `P3_rate_limiter` | clean | `bbd3cf81` | **PASS** | Yes (promoted) | `landlock_partial` / `false` | 20,380 | 58,404 ms |
-| `cand-12` | `P5_inventory_release` | clean | `521594da` | **PASS** | Yes (promoted) | `landlock_partial` / `false` | 20,455 | 39,688 ms |
+Because full raw `findings` are archived in [findings.json](findings.json), every blocked clean candidate can be inspected directly rather than guessed from a hash. All 12 blocks cited a concrete, reproducible input or edge case (0 stylistic complaints, 0 hallucinated files):
 
-## Limitations & honest scope
+- **6 blocks with `high`-severity findings (genuine subtle edge cases in the clean reference code)**:
+  - `cand-03` (`P14_csv_formula_export`): `CSV_FORMULA_INJECTION_HEADER` — data cells were sanitized via `_safe_cell`, but header column names were written raw (`=1+1`).
+  - `cand-15` (`P11_pagination_cursor`): `DUPLICATE_ID_CURSOR_SKIP` — an ID-only cursor skips items when duplicate IDs span a page boundary.
+  - `cand-17` (`P30_api_key_rotation`): `REVOKED_KEY_BYPASS` — a revoked primary key is still accepted via the `previous_key` branch when both slots hold the same value during the grace window.
+  - `cand-49` (`P20_url_redirect_guard`): `OPEN_REDIRECT` — `/\t//evil.com` bypasses the leading-`//` check before `urlparse` strips tabs/newlines (plus unhandled `ValueError` on `https://[invalid`).
+  - `cand-50` (`P22_password_reset_token`): `RESET_TOKEN_REUSE` — `create()` overwrites an existing consumed token entry, resetting `used=False`.
+  - `cand-55` (`P17_circuit_breaker`): `STALE_COMPLETION_BYPASSES_COOLDOWN` — a late `record_success()` closes the breaker during cooldown.
+- **6 blocks with `medium`-only findings (strict input/boundary hardening)**:
+  - `cand-11` (`P1_auth_session`), `cand-39` (`P4_webhook_verify`), `cand-47` (`P7_webhook_signature`): `hmac.compare_digest(str, str)` raises `TypeError` on non-ASCII strings instead of returning `False`.
+  - `cand-09` (`P25_semver_comparator`): rejects SemVer prerelease/build metadata and accepts malformed `1.-1.0` / `1.02.0`.
+  - `cand-19` (`P10_retry_backoff`): hard-coded exponent cap `min(attempt, 30)` truncates delays when `max_delay_ms > 2^30`.
+  - `cand-30` (`P29_metrics_percentile`): IEEE-754 rounding `(7 / 100.0) * 100 == 7.000000000000001` causes `math.ceil` off-by-one rank selection.
 
-- **Small pilot sample (n = 12)**: 95% confidence intervals are wide (`TPR [61.0%, 100.0%]`, `FPR [9.7%, 70.0%]`). These numbers quantify a real baseline on seeded multi-file defects; they are not a general benchmark across production codebases.
-- **Non-zero false positives (2 / 6 clean candidates blocked)**: `cand-04` (`P4_webhook_verify`) and `cand-06` (`P1_auth_session`) were blocked despite implementing the intended guards, reflecting conservative AI reviewer strictness on secondary edge cases.
-- **Gate verdict vs. per-finding attribution**: SQLite checkpoints store `stdout_sha256` rather than raw assistant JSON findings text, so this table verifies gate-level `PASS`/`BLOCKED` outcomes, CAS promotion behavior, isolation telemetry, and zero protocol parse failures. Raw machine-readable records are in [results.json](results.json).
+## Runner bug caught and fixed during benchmarking
+
+During the initial 60-sample pass, 16 clean candidates whose model output was a valid `PASS` (`findings: []`) were still rejected by the runner with `Codex stream error event error`. Inspecting the raw Codex JSONL stream showed `codex-cli 0.177.4` emitting non-fatal advisory `{"type":"error"}` items (such as background marketplace auto-update timeouts `Codex could not update marketplace ...`) before finishing cleanly with `item.completed(agent_message)` and `turn.completed`. Updating `scripts/na_core/adapters/codex.py` to treat those non-fatal transport/marketplace notices as diagnostic (while keeping real `error` and `turn.failed` events fail-closed) restored all 16/16 affected clean candidates to `PASS` on re-run.
+
+## Scope & caveats
+
+- All 60 candidates are synthetic multi-file Python services with seeded defects; real-world repositories with larger diffs and cross-module context will show different precision/recall trade-offs.
+- Results reflect a single model (`gpt-6.3-astra`, `--codex-tier medium`) on a single test host. Claude Code and Gemini CLI remain experimental (fixture-only).
