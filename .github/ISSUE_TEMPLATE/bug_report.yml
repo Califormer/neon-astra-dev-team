@@ -1,0 +1,38 @@
+name: Bug report
+description: Report a workflow runner, sandbox, adapter, or CLI bug
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Concise description of the bug and expected behavior.
+    validations:
+      required: true
+  - type: dropdown
+    id: adapter
+    attributes:
+      label: Adapter used
+      options:
+        - shell
+        - codex
+        - claude-code
+        - gemini-cli
+        - other
+    validations:
+      required: true
+  - type: textarea
+    id: doctor
+    attributes:
+      label: Environment & doctor output
+      description: Paste the output of `neon-astra --version` and `neon-astra --repo <repo> --doctor --json` (redact private paths/secrets).
+      render: json
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Reproduction steps
+      description: Minimal commands or diff that reproduce the issue.
+    validations:
+      required: true

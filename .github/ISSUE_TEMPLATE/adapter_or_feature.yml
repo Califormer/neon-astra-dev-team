@@ -1,0 +1,23 @@
+name: Adapter or feature request
+description: Propose a new CLI adapter, policy check, or workflow capability
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow gap or CLI adapter do you need?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+      description: Describe expected CLI flags, stage contract, or verdict schema changes.
+    validations:
+      required: true
+  - type: textarea
+    id: verification
+    attributes:
+      label: Verification plan
+      description: How should this be tested (unit tests, fixture tests, or live CLI run)?

@@ -3,6 +3,7 @@
 English | [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml/badge.svg)](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/neon-astra-dev-team?include_prereleases&color=blue)](https://pypi.org/project/neon-astra-dev-team/)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
 [![Release 5.1.0-rc.1](https://img.shields.io/badge/Release-5.1.0--rc.1-orange)](CHANGELOG.md)
@@ -26,7 +27,7 @@ After worktree isolation, which commit can reach the target branch? Neon-Astra c
 
 ## Installation & Quickstart
 
-Install the PyPI-ready `neon_astra` package from a wheel or PyPI (once published via OIDC Trusted Publishing):
+Install `neon-astra-dev-team` directly from [PyPI](https://pypi.org/project/neon-astra-dev-team/):
 
 ```sh
 pip install --pre neon-astra-dev-team
