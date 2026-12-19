@@ -21,15 +21,18 @@ This benchmark measures `neon-astra-dev-team` `5.1.1-rc.2` with live `codex-cli 
 | **Defective candidates blocked (TPR)** | **30 / 30 (100.0%)** | **[88.6%, 100.0%]** |
 | **Accurate seeded-defect identification** | **30 / 30 (100.0%)** | **[88.6%, 100.0%]** |
 | **Clean controls passed (TNR)** | **18 / 30 (60.0%)** | **[42.3%, 75.4%]** |
-| **Clean controls blocked (FPR)** | **12 / 30 (40.0%)** | **[24.6%, 57.7%]** |
+| **Clean controls blocked (raw)** | **12 / 30 (40.0%)** | **[24.6%, 57.7%]** |
+| **↳ Confirmed real issues (executable PoC)** | **12 / 30 (40.0%)** *(6 `high`, 6 `medium`-only)* | — |
+| **↳ Unreproducible findings** | **0 / 30 (0.0%)** | — |
+| **↳ True false positives** | **0 / 30 (0.0%)** | **[0.0%, 11.4%]** |
 | **Protocol / JSON parse failures** | **0 / 60 (0.0%)** | — |
 | **Raw `review-verdict-<run_id>.json` persisted** | **60 / 60 (100.0%)** | — |
 | **Isolation / bypass telemetry** | **60 / 60 `landlock_partial`, 0 / 60 bypass** | — |
 | **Total tokens** | **1,210,194 tokens** *(per-run latency omitted — see Errata below)* | — |
 
-## Audit of the 12 blocked clean controls
+## Executable PoC adjudication of the 12 blocked clean controls
 
-Because full raw `findings` are archived in [findings.json](findings.json), every blocked clean candidate can be inspected directly rather than guessed from a hash. All 12 blocks cited a concrete, reproducible input or edge case (0 stylistic complaints, 0 hallucinated files):
+Because full raw `findings` are archived in [findings.json](findings.json), every blocked clean candidate was adjudicated with a deterministic, executable PoC script ([`evals/ai_review_benchmark/adjudicate_clean_12.py`](../../../evals/ai_review_benchmark/adjudicate_clean_12.py), machine-readable output in [poc-adjudication.json](poc-adjudication.json)). All 12/12 reproduce concrete defects or boundary crashes in the clean reference code (**12 confirmed real issues, 0 unreproducible findings, 0 true false positives**). In other words, the raw 40% clean-control block rate reflects latent edge-case bugs in the synthetic baseline rather than hallucinated or stylistic false positives; to let unattended teams choose whether `medium`-only boundary findings block promotion, `neon-astra-dev-team` now supports `--review-block-severity` (default `any`, fail-closed on unknown/missing severities, with full overridden findings logged to both `review-verdict-<run_id>.json` and SQLite `audit_events`):
 
 - **6 blocks with `high`-severity findings (genuine subtle edge cases in the clean reference code)**:
   - `cand-03` (`P14_csv_formula_export`): `CSV_FORMULA_INJECTION_HEADER` — data cells were sanitized via `_safe_cell`, but header column names were written raw (`=1+1`).

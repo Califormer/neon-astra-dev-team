@@ -62,7 +62,7 @@ def _snapshot(ctx):
     policy = state["policy"]
     bound = {k: policy.get(k) for k in ("protection", "required_gates", "formula_sha256", "rules_sha256",
              "sandbox", "enforce_claims", "require_verified_provenance", "require_distinct_reviewer")}
-    for key in ("require_structured_verdict", "require_review_isolation"):
+    for key in ("require_structured_verdict", "require_review_isolation", "review_block_severity"):
         if key in policy:
             bound[key] = policy[key]
     bound.update(deploy=cmd_fingerprint(ctx.deploy_check_cmd), limits=state["limits"])

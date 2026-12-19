@@ -246,6 +246,7 @@ def run_workflow(
     require_verified_provenance: bool = False,
     require_structured_verdict: bool | None = None,
     require_review_isolation: bool | None = None,
+    review_block_severity: str | None = None,
     audit_hmac_key_file: str | Path | None = None,
     audit_anchor_file: str | Path | None = None,
     control_plane_mode: str | None = None,
@@ -326,11 +327,14 @@ def run_configured(cfg: WorkflowRunConfig) -> _Result:
         return EXIT_USAGE, {"status": "FAILED", "error": lim_err}
     if cfg.trusted_codex_sha256 is not None and not re.fullmatch(r"[a-fA-F0-9]{64}", cfg.trusted_codex_sha256.strip()):
         return EXIT_USAGE, {"status": "FAILED", "error": "--trusted-codex-sha256 requires 64 hexadecimal digits"}
+    if cfg.review_block_severity is not None and cfg.review_block_severity not in ("any", "low", "medium", "high"):
+        return EXIT_USAGE, {"status": "FAILED", "error": "--review-block-severity must be one of any, low, medium, high"}
     limits = dict(max_wall_seconds=cfg.budget.max_wall_seconds, step_timeout_seconds=cfg.budget.step_timeout_seconds,
                   max_cost_usd=cfg.budget.max_cost_usd, max_tokens=cfg.budget.max_tokens, max_iterations=cfg.budget.max_iterations)
     inputs = _RunInputs(cfg.mode, cfg.modules, cfg.base_branch, cfg.allow_noop_stages, cfg.design_cmd, cfg.dev_cmd, cfg.review_cmd,
                         cfg.deploy_check_cmd, cfg.codex_dev_prompt, cfg.codex_review_prompt,
-                        {k: v for k, v in limits.items() if v is not None}, cfg.require_structured_verdict, cfg.require_review_isolation)
+                        {k: v for k, v in limits.items() if v is not None}, cfg.require_structured_verdict, cfg.require_review_isolation,
+                        cfg.review_block_severity)
     try:
         repo, common_dir, lessons, resolved_db, extra_ledger_paths, contract_policy = _prepare_repository(
             cfg.repo_path, cfg.db_path, cfg.clarify_contract, cfg.resume_run_id,

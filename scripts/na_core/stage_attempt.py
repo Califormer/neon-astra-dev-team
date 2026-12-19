@@ -47,7 +47,7 @@ from .util import (
     now_iso,
 )
 from .verdict_parser import _evaluate_review_verdict, evaluate_stream
-from .verdict_schema import extract_structured_payload
+from .verdict_schema import apply_severity_policy, extract_structured_payload
 
 if TYPE_CHECKING:
     from .workflow_context import _Workflow
@@ -356,6 +356,26 @@ class _StageAttempt:
     def _usage(stats):
         return int(stats.get("tokens", 0)), stats.get("cost_usd", decimal.Decimal(0)), bool(stats.get("token_overflow"))
 
+    def _apply_review_severity_policy(self, out: str, s_stats: dict) -> None:
+        ok, _ = s_stats.get("review_result", (True, ""))
+        if ok or s_stats.get("drain_error") or s_stats.get("malformed_verdict"):
+            return
+        threshold = self.ctx.state["policy"].get("review_block_severity", "any")
+        if threshold not in ("medium", "high"):
+            return
+        evidence = s_stats.get("evidence")
+        payload = s_stats.get("last_agent_payload") or (
+            extract_structured_payload(evidence.assistant_text) if evidence else extract_structured_payload(out)
+        )
+        overridden, meta = apply_severity_policy(payload, threshold)
+        if not overridden or meta is None:
+            return
+        s_stats["review_result"] = (True, f"PASS (policy override: {threshold})")
+        s_stats["review_policy_override"] = meta
+        if self.review_detail is None:
+            self.review_detail = {}
+        self.review_detail.update(meta)
+
     def write_review_verdict(self, out: str, s_stats: dict) -> None:
         if not self.check_review_verdict:
             return
@@ -370,6 +390,8 @@ class _StageAttempt:
             "run_id": self.ctx.state["run_id"], "stage": self.name, "candidate_sha": self.input_sha,
             "timestamp": now_iso(), "stdout_sha256": s_stats.get("stdout_sha256"), "verdict_payload": payload,
         }
+        if s_stats.get("review_policy_override"):
+            record["policy_override"] = s_stats["review_policy_override"]
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as tmp:
             json.dump(record, tmp, ensure_ascii=False, indent=2)
             self.ctx.backend.share_receipt(tmp.fileno())
@@ -389,7 +411,8 @@ class _StageAttempt:
                 s_stats["drain_error"] = "invalid Codex JSONL protocol"
         if self.check_review_verdict and not provider:
             s_stats["review_result"] = evaluate_stream(out, s_stats, self.structured)
-        if not timed_out:
+        if self.check_review_verdict and not timed_out:
+            self._apply_review_severity_policy(out, s_stats)
             self.write_review_verdict(out, s_stats)
 
     def finish(self, rc: int, out: str, err: str, timed_out: bool, timeout: float, dur_ms: int,

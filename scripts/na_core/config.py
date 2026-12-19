@@ -18,9 +18,10 @@ JEV_ERRORS = ("escalate", "local_fallback")
 CONTROL_MODES = ("off", "shadow", "enforce")
 MODES = ("standard", "optimization_loop")
 CODEX_TIERS = ("low", "medium", "high", "xhigh", "max")
+REVIEW_BLOCK_SEVERITIES = ("any", "low", "medium", "high")
 ADAPTERS = tuple(REGISTRY)
 _TEXT = {
-    "builder_adapter", "reviewer_adapter",
+    "builder_adapter", "reviewer_adapter", "review_block_severity",
     "protected_branches", "protected_paths", "lint_cmd", "distilled_rules", "sandbox_backend", "docker_image", "sandbox_user",
     "fix_loop_mode", "jev_mode", "jev_on_error", "allow_env", "jev_url",
     "audit_hmac_key_file", "audit_anchor_file", "control_plane_mode", "jev_endpoint", "jev_model", "jev_env_file",
@@ -45,7 +46,7 @@ def _options(table: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(table, dict):
         raise ValueError("workflow configuration must be a TOML table")
     options = {}
-    choices = {"builder_adapter": ADAPTERS, "reviewer_adapter": ADAPTERS, "fix_loop_mode": CONTROL_MODES, "jev_mode": JEV_MODES, "jev_on_error": JEV_ERRORS, "control_plane_mode": CONTROL_MODES, "mode": MODES, "codex_tier": CODEX_TIERS}
+    choices = {"builder_adapter": ADAPTERS, "reviewer_adapter": ADAPTERS, "fix_loop_mode": CONTROL_MODES, "jev_mode": JEV_MODES, "jev_on_error": JEV_ERRORS, "control_plane_mode": CONTROL_MODES, "mode": MODES, "codex_tier": CODEX_TIERS, "review_block_severity": REVIEW_BLOCK_SEVERITIES}
     for key, value in table.items():
         name = key.replace("-", "_")
         if name == "module":
@@ -247,6 +248,7 @@ class WorkflowRunConfig:
     reviewer_adapter: str | None = None
     require_structured_verdict: bool | None = None
     require_review_isolation: bool | None = None
+    review_block_severity: str | None = None
 
 
 def select_adapters(cfg):

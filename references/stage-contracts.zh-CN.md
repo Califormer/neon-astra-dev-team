@@ -21,7 +21,7 @@ v5 契约把 `--builder-adapter` 和 `--reviewer-adapter` 拆开配置，TOML �
 {"verdict":"PASS","reason_codes":[],"findings":[],"summary":"检查通过"}
 ```
 
-只有 `PASS` 可以放行。`BLOCKED`、`REJECTED` 或 `FAIL` 均优先于放行结论。
+默认只有 `PASS` 可以放行，`BLOCKED`、`REJECTED` 或 `FAIL` 均优先拦截。如需按严重度放行低级别发现（例如仅记录 `medium` 而不挡合并），可通过 `--review-block-severity {any,low,medium,high}` 或 TOML 中的 `review_block_severity` 配置（默认 `any`，续跑锁定不可改）。未知或缺失的 `severity`、空 `findings` 以及 `REJECTED`/`FAIL` 一律失败关闭。当策略覆盖了评审器的 `BLOCKED` 时，原始 `BLOCKED` 裁决完整保存在 `.neon-astra/review-verdict-<run_id>.json`，同时 `REVIEW` 的 `STEP_END` 审计事件会记录 `review_policy_override: true`、原裁决与全部被放行的发现。
 
 只有 `shell` 接受对应的 `--dev-cmd` 或 `--review-cmd`；只有 `codex` 接受对应的 `--codex-dev-prompt` 或 `--codex-review-prompt`（会覆盖默认生成的提示词）。兜底命令（fallback）保持原来的命令语义。工具输出和 stderr 都不能用来放行评审。
 

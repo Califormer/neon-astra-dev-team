@@ -21,7 +21,7 @@ Built-in reviewers request a JSON object in the final assistant message. Shell r
 {"verdict":"PASS","reason_codes":[],"findings":[],"summary":"Checks passed"}
 ```
 
-Only `PASS` approves. An explicit `BLOCKED`, `REJECTED` or `FAIL` overrides approval.
+Only `PASS` approves by default. An explicit `BLOCKED`, `REJECTED` or `FAIL` overrides approval. To allow `BLOCKED` verdicts with lower-severity findings to proceed (e.g., logging `medium`-only findings without blocking promotion), pass `--review-block-severity {any,low,medium,high}` or set `review_block_severity` in TOML (default `any`, pinned on resume). Unknown/missing finding severities, empty `findings`, and `REJECTED`/`FAIL` verdicts always fail closed. When policy overrides a `BLOCKED` verdict, the original raw `BLOCKED` payload is preserved in `.neon-astra/review-verdict-<run_id>.json` and all overridden findings plus `review_policy_override: true` are recorded in the `REVIEW` `STEP_END` audit event.
 
 Only shell accepts the corresponding `--dev-cmd` or `--review-cmd`. Only Codex accepts the corresponding `--codex-dev-prompt` or `--codex-review-prompt`, which overrides its generated prompt. Fallback commands retain their original command semantics. Tool output and stderr cannot approve review.
 

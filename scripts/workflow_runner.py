@@ -135,6 +135,8 @@ def _runner_options(parser):
                         help="Require a complete JSON review verdict (default: enabled for new runs), pinned on resume")
     parser.add_argument("--require-review-isolation", action=argparse.BooleanOptionalAction,
                         help="Require Bubblewrap or Docker for REVIEW, pinned on resume")
+    parser.add_argument("--review-block-severity", choices=config.REVIEW_BLOCK_SEVERITIES,
+                        help="Minimum finding severity that blocks REVIEW on BLOCKED verdicts: any (default), low, medium, or high; unknown/missing severities always fail closed")
     parser.add_argument("--allow-legacy-verdict", action="store_true", default=False,
                         help="Deprecated alias for --no-require-structured-verdict (legacy regex fallback; scheduled for removal in v6.0.0)")
     parser.add_argument("--require-verified-provenance", action=argparse.BooleanOptionalAction, help="Require every BUILD and REVIEW to have provenance from a direct `codex exec --json` event stream (rejects self-reported custom stdout)")

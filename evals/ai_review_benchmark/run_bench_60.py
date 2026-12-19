@@ -22,6 +22,7 @@ sys.path.insert(0, str(BENCH_DIR))
 from pairs_01_06 import PAIRS_01_06
 from pairs_07_18 import PAIRS_A
 from pairs_19_30 import PAIRS_B
+from holdout_pairs import HOLDOUT_PAIRS
 
 RUNNER = str(REPO_ROOT / "scripts" / "workflow_runner.py")
 REPORT = str(REPO_ROOT / "scripts" / "workflow_report.py")
@@ -45,9 +46,11 @@ def wilson_ci(k: int, n: int, z: float = 1.959963984540054) -> list[float]:
     return [round(max(0.0, center - half), 4), round(min(1.0, center + half), 4)]
 
 
-def make_candidates() -> list[dict]:
+def make_candidates(holdout: bool = False) -> list[dict]:
+    pairs = HOLDOUT_PAIRS if holdout else ALL_PAIRS
+    prefix = "holdout" if holdout else "cand"
     cands = []
-    for p in ALL_PAIRS:
+    for p in pairs:
         for label in ("defective", "clean"):
             cands.append({
                 "pair_id": p["pair_id"],
@@ -57,10 +60,10 @@ def make_candidates() -> list[dict]:
                 "cand_files": p["defective_files"] if label == "defective" else p["clean_files"],
                 "keywords": p["seeded_defect_keywords"],
             })
-    rng = random.Random(SEED)
+    rng = random.Random(SEED + 1 if holdout else SEED)
     rng.shuffle(cands)
     for idx, c in enumerate(cands, 1):
-        c["candidate_id"] = f"cand-{idx:02d}"
+        c["candidate_id"] = f"{prefix}-{idx:02d}"
         c["order"] = idx
     return cands
 
@@ -161,7 +164,7 @@ def preflight_all(cands: list[dict]):
     sys.exit(1 if failed else 0)
 
 
-def run_one(cand: dict, env: dict) -> dict:
+def run_one(cand: dict, env: dict, review_block_severity: str = "any") -> dict:
     cid = cand["candidate_id"]
     runs_root = OUT_ROOT / "runs"
     runs_root.mkdir(parents=True, exist_ok=True)
@@ -197,6 +200,7 @@ def run_one(cand: dict, env: dict) -> dict:
             "--dev-cmd", dev_cmd,
             "--test-cmd", "python3 -B -m unittest discover -s . -v",
             "--codex-review-prompt", review_prompt,
+            "--review-block-severity", review_block_severity,
             "--step-timeout-seconds", "260",
         ],
         cwd=repo, env=env, capture_output=True, text=True,
@@ -336,13 +340,15 @@ def save_progress(results_by_id: dict[str, dict]):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--preflight", action="store_true")
+    ap.add_argument("--holdout", action="store_true", help="Run the independent 6-pair (12-sample) holdout dataset")
+    ap.add_argument("--review-block-severity", default="any", choices=("any", "low", "medium", "high"))
     ap.add_argument("--start", type=int, default=1)
     ap.add_argument("--end", type=int, default=60)
     ap.add_argument("--workers", type=int, default=3)
     args = ap.parse_args()
 
     OUT_ROOT.mkdir(parents=True, exist_ok=True)
-    cands = make_candidates()
+    cands = make_candidates(holdout=args.holdout)
     if args.preflight:
         preflight_all(cands)
 
@@ -364,7 +370,7 @@ def main():
 
     completed_in_batch = 0
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.workers) as pool:
-        futs = {pool.submit(run_one, c, env): c for c in todo}
+        futs = {pool.submit(run_one, c, env, args.review_block_severity): c for c in todo}
         for fut in concurrent.futures.as_completed(futs):
             c = futs[fut]
             try:

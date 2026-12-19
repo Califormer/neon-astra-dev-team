@@ -4,6 +4,7 @@ from .util import strict_json_loads
 
 _FIELDS = {"verdict", "reason_codes", "findings", "summary"}
 _VERDICTS = ("PASS", "BLOCKED", "REJECTED", "FAIL")
+_SEVERITY_RANK = {"low": 1, "medium": 2, "high": 3}
 _INVALID = (False, "invalid structured review verdict")
 
 
@@ -75,3 +76,39 @@ def _conflicting_finding(findings):
                     return True
                 pending.append(value)
     return False
+
+
+def apply_severity_policy(payload: dict | None, threshold: str) -> tuple[bool, dict | None]:
+    """Fail-closed policy check: override BLOCKED only when all findings have known severities strictly below threshold."""
+    if threshold not in ("medium", "high") or not isinstance(payload, dict):
+        return False, None
+    if payload.get("verdict") != "BLOCKED" or payload.keys() != _FIELDS:
+        return False, None
+    findings = payload.get("findings")
+    if (not isinstance(payload.get("reason_codes"), list)
+            or not all(isinstance(code, str) for code in payload["reason_codes"])
+            or not isinstance(payload.get("summary"), str)
+            or not isinstance(findings, list) or not findings):
+        return False, None
+    severities: list[str] = []
+    for item in findings:
+        if not isinstance(item, dict):
+            return False, None
+        raw_sev = item.get("severity")
+        if not isinstance(raw_sev, str):
+            return False, None
+        sev = raw_sev.strip().lower()
+        if sev not in _SEVERITY_RANK:
+            return False, None
+        severities.append(sev)
+    threshold_rank = _SEVERITY_RANK[threshold]
+    if any(_SEVERITY_RANK[sev] >= threshold_rank for sev in severities):
+        return False, None
+    return True, {
+        "review_policy_override": True,
+        "original_verdict": "BLOCKED",
+        "review_block_severity": threshold,
+        "overridden_severities": sorted(set(severities)),
+        "overridden_finding_count": len(findings),
+        "overridden_findings": findings,
+    }

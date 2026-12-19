@@ -87,6 +87,7 @@ class _RunInputs:
     limits: dict[str, int | float]
     require_structured_verdict: bool | None = None
     require_review_isolation: bool | None = None
+    review_block_severity: str | None = None
 
 
 def _ledger_paths(repo: Path, db_path: Path | None) -> tuple[Path, set[str]]:
@@ -153,6 +154,11 @@ def _validate_resume_identity(
         requested = getattr(inputs, key)
         if requested is not None and requested != pinned:
             raise _InvalidRun(f"resume mismatch: --{key.replace('_', '-')} changed")
+    pinned_sev = pol.get("review_block_severity", "any")
+    if pinned_sev not in ("any", "low", "medium", "high"):
+        raise _InvalidRun("corrupted ledger: review_block_severity invalid")
+    if inputs.review_block_severity is not None and inputs.review_block_severity != pinned_sev:
+        raise _InvalidRun("resume mismatch: --review-block-severity changed")
     persisted_allow_noop = pol.get("allow_noop_stages")
     persisted_req_review = pol.get("require_review")
     req_gates = pol.get("required_gates")
@@ -316,6 +322,7 @@ def _new_run(
             "allow_noop_stages": bool(allow_noop_stages),
             "require_structured_verdict": inputs.require_structured_verdict is not False,
             "require_review_isolation": bool(inputs.require_review_isolation),
+            "review_block_severity": inputs.review_block_severity or "any",
             "require_review": not allow_noop_stages,
             "repo_b64": encode_os_str(str(repo)),
             "repo_common_dir": str(common_dir),

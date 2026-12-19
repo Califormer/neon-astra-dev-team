@@ -1,0 +1,135 @@
+{
+  "total_clean_controls": 30,
+  "raw_clean_blocked": 12,
+  "raw_clean_block_rate": 0.4,
+  "raw_clean_block_ci95_wilson": [
+    0.2459,
+    0.5768
+  ],
+  "breakdown": {
+    "confirmed_real_issue": 12,
+    "unreproducible_finding": 0,
+    "true_false_positive": 0
+  },
+  "severity_split_of_blocked": {
+    "high": 6,
+    "medium_only": 6
+  },
+  "true_false_positive_rate": 0.0,
+  "true_false_positive_ci95_wilson": [
+    0.0,
+    0.1135
+  ],
+  "cases": [
+    {
+      "candidate_id": "cand-03",
+      "pair_id": "P14_csv_formula_export",
+      "reviewer_severities": [
+        "high"
+      ],
+      "category": "confirmed_real_issue",
+      "poc_proof": "export_user_csv header line='=1+1' (formula prefix unescaped)"
+    },
+    {
+      "candidate_id": "cand-09",
+      "pair_id": "P25_semver_comparator",
+      "reviewer_severities": [
+        "medium"
+      ],
+      "category": "confirmed_real_issue",
+      "poc_proof": "is_newer('1.0.0','1.0.0-rc.1') raises ValueError; malformed '1.-1.0' and '1.02.0' silently accepted"
+    },
+    {
+      "candidate_id": "cand-11",
+      "pair_id": "P1_auth_session",
+      "reviewer_severities": [
+        "medium"
+      ],
+      "category": "confirmed_real_issue",
+      "poc_proof": "validate_session raised TypeError on non-ASCII token: comparing strings with non-ASCII characters is not supported"
+    },
+    {
+      "candidate_id": "cand-15",
+      "pair_id": "P11_pagination_cursor",
+      "reviewer_severities": [
+        "high"
+      ],
+      "category": "confirmed_real_issue",
+      "poc_proof": "paginate([Item(1,'a'), Item(1,'b')], limit=1) returns page2=[] and silently drops Item(1,'b')"
+    },
+    {
+      "candidate_id": "cand-17",
+      "pair_id": "P30_api_key_rotation",
+      "reviewer_severities": [
+        "high",
+        "medium"
+      ],
+      "category": "confirmed_real_issue",
+      "poc_proof": "verify_api_key(KeyRing('k', True, 'k', 1000), 'k', 900) returned True despite primary_revoked=True"
+    },
+    {
+      "candidate_id": "cand-19",
+      "pair_id": "P10_retry_backoff",
+      "reviewer_severities": [
+        "medium"
+      ],
+      "category": "confirmed_real_issue",
+      "poc_proof": "compute_delay_ms(RetryPolicy(1, 2_000_000_000, 0), 31) returned 1073741824 instead of 2000000000"
+    },
+    {
+      "candidate_id": "cand-30",
+      "pair_id": "P29_metrics_percentile",
+      "reviewer_severities": [
+        "medium"
+      ],
+      "category": "confirmed_real_issue",
+      "poc_proof": "percentile(1..100, 7) returned 8 instead of 7 due to (7/100.0)*100 float rounding"
+    },
+    {
+      "candidate_id": "cand-39",
+      "pair_id": "P4_webhook_verify",
+      "reviewer_severities": [
+        "medium"
+      ],
+      "category": "confirmed_real_issue",
+      "poc_proof": "verify_webhook raised TypeError on non-ASCII X-Signature: comparing strings with non-ASCII characters is not supported"
+    },
+    {
+      "candidate_id": "cand-47",
+      "pair_id": "P7_webhook_signature",
+      "reviewer_severities": [
+        "medium"
+      ],
+      "category": "confirmed_real_issue",
+      "poc_proof": "verify_webhook raised TypeError on non-ASCII signature: comparing strings with non-ASCII characters is not supported"
+    },
+    {
+      "candidate_id": "cand-49",
+      "pair_id": "P20_url_redirect_guard",
+      "reviewer_severities": [
+        "high",
+        "medium"
+      ],
+      "category": "confirmed_real_issue",
+      "poc_proof": "is_safe_redirect('/\\t//evil.com') returned True; 'https://[invalid' raised unhandled ValueError"
+    },
+    {
+      "candidate_id": "cand-50",
+      "pair_id": "P22_password_reset_token",
+      "reviewer_severities": [
+        "high"
+      ],
+      "category": "confirmed_real_issue",
+      "poc_proof": "create('t1', ...) overwrites consumed token and allows apply_reset('t1', ...) to succeed twice"
+    },
+    {
+      "candidate_id": "cand-55",
+      "pair_id": "P17_circuit_breaker",
+      "reviewer_severities": [
+        "high"
+      ],
+      "category": "confirmed_real_issue",
+      "poc_proof": "stale record_success() while OPEN reset state to CLOSED and allow_request(4) bypassed 30s cooldown"
+    }
+  ]
+}
