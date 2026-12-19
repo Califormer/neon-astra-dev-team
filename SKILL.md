@@ -2,9 +2,9 @@
 name: neon-astra-dev-team
 description: Pair Gemini 4 Neon (High) with local Codex CLI GPT-6.3 Astra for multi-model design, parallel Git worktrees, independent review and up to three optimization rounds. Use for Neon + Astra workflows or Architect/Dev/Reviewer routing. Exclude single-file edits, pure Q&A, standalone prompt rewriting and single-session Astra guardrails.
 ---
-# Neon + Astra Dev Team (v5.1.0)
+# Neon + Astra Dev Team (v5.1.0-rc.1)
 
-In v5.1.0, `scripts/workflow_runner.py` uses `na_core` for repository locking, SQLite WAL checkpoints, budgets and Git recovery. Neon runs in this Gemini session; Astra runs via local Codex CLI. Reserve approval for the operator. Same-user execution cannot enforce that separation.
+In v5.1.0-rc.1, `scripts/workflow_runner.py` uses `na_core` for repository locking, SQLite WAL checkpoints, budgets and Git recovery. Neon runs in this Gemini session; Astra runs via local Codex CLI. Reserve approval for the operator. Same-user execution cannot enforce that separation.
 
 ## Run the workflow
 
@@ -16,6 +16,14 @@ Choose `--builder-adapter` and `--reviewer-adapter` independently, or set `build
 | `claude` | Successful terminal Claude Code result | Reported model and session when present, unverified |
 | `gemini` | Headless response or final assistant deltas followed by success | Optional init markers, unverified. Missing fields stay unknown |
 | `shell` | Command verdict, including structured JSON | Self-reported markers or none |
+
+Built-in reviewers request a JSON object in the final assistant message. Shell reviewers can write it to stdout. Use raw JSON or a `json` code fence. Enable `--require-structured-verdict` or set `require_structured_verdict = true` in TOML to require all four fields. Otherwise legacy text such as `PASS` still works. Resume inherits the saved setting and rejects changes.
+
+```json
+{"verdict":"PASS","reason_codes":[],"findings":[],"summary":"Checks passed"}
+```
+
+Only `PASS` approves. An explicit `BLOCKED`, `REJECTED` or `FAIL` overrides approval.
 
 The v5 CLI, config and formula contract keeps schema 5.0. Resume with identical formula, adapter settings, task and fallback commands. Pending rollback may run without verification capability. Stop for operator intervention if the target has moved. Core controls execution, budgets, reviewer independence, TTY approval and Git CAS.
 

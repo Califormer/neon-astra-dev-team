@@ -41,11 +41,11 @@ from .stages.common import (
     _has_cmd,
 )
 from .util import SQLITE_MAX_INT, cmd_fingerprint, now_iso, safe_utf8_text
-from .sandbox import LocalWorktreeBackend
 from .verdict_stream import _run_cmd_with_timeout, _RunnerSignalInterrupt
 
 if TYPE_CHECKING:
-    from .orchestrator import _Result, _Workflow
+    from .stages.common import _Result
+    from .workflow_context import _Workflow
 
 
 def _stage_review(ctx: _Workflow) -> _Result | None:
@@ -630,7 +630,7 @@ def _run_deploy_check_stage(ctx: _Workflow, integ_path: Path, cand_sha: str) -> 
         try:
             rc, _, _, timed_out, duration = _run_cmd_with_timeout(
                 ctx.deploy_check_cmd, integ_path, timeout, backend=ctx.backend, protected=ctx.protected_files,
-                kind="local_cmd" if isinstance(ctx.backend, LocalWorktreeBackend) else "verification_cmd",
+                kind=ctx.backend.verification_kind,
                 env_extra={**ctx.stage_env, "NA_STAGE": "RELEASE", "NA_RUN_ID": state["run_id"], "NA_CANDIDATE_SHA": cand_sha},
                 stream_stats=stats, use_subreaper=True, proc_registry=ctx.proc_registry,
             )

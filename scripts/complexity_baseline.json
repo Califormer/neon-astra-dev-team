@@ -1,6 +1,4 @@
 {
-  "neon-astra-dev-team/scripts/na_core/orchestrator.py::_StageAttempt.finish": 110,
-  "neon-astra-dev-team/scripts/na_core/orchestrator.py::_recover_rollback": 107,
   "neon-astra-dev-team/scripts/na_core/stages/build.py::_build_module": 101,
   "neon-astra-dev-team/scripts/verify_workflow_gate.py::_git_changed_files": 127,
   "neon-astra-dev-team/scripts/verify_workflow_gate.py::_optimization_cases": 107,

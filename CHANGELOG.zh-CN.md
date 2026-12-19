@@ -2,12 +2,15 @@
 
 [English](CHANGELOG.md) | 简体中文
 
-## 5.1.0 正式版 · 2026-12-19
+## 5.1.0-rc.1 候选版 · 2026-12-19
 
+- 评审默认请求 JSON 结论。可用 `--require-structured-verdict` 强制执行，续跑时沿用原设置。拆分运行初始化、工作流状态、阶段执行和回滚逻辑。
 - 在 Schema 5.0 下冻结 v5 CLI、TOML 与 formula 契约。可通过 `--builder-adapter` 和 `--reviewer-adapter`（或对应的下划线配置键）分别指定构建与评审适配器，旧版命令和兜底链继续兼容。
 - 新增 Claude Code 最终结果解析和 Gemini CLI 无交互（headless）响应解析。两者在字段存在时记录未验证身份；Shell 标记继续按自报处理；只有固定了可执行文件指纹（pin）的直接 Codex 会话才算已验证可信。
 - 续跑时绑定显式适配器配置，需保持原有 formula 和命令。待收尾的回滚在不依赖验证沙箱后端时也能恢复归属目标；若目标分支被外部并发改动，则停下来交给操作者处理。
-- 发布 Python、JavaScript、Go 及中断恢复的[验证证据](docs/validation/README.zh-CN.md)。
+- 修复真实运行 `codex-cli 0.177.4` 暴露的 3 个集成问题：消除 `-s workspace-write` 与 `--approve-for-me` 参数冲突、Linux 上将 npm `codex.js` 解析为原生 ELF 二进制，以及对含 `codex-*` 辅助程序的二进制改用原地 SHA-256 校验（避免 `/memfd` 导致辅助程序找不到）。
+- 新增面向 PyPI 的 `neon_astra` 命名空间打包与命令行入口（`neon-astra`、`neon-astra-report`、`neon-astra-gate`、`neon-astra-mount`），并添加 `.github/workflows/publish.yml`（OIDC Trusted Publishing）。
+- 发布[验证记录](docs/validation/README.zh-CN.md)，包含 [Codex 真实多仓库实测](docs/validation/codex-live-multi-repo/summary.zh-CN.md)（Python / Node.js / Go）、[真实 AI 评审拦截 3 个退款缺陷案例](docs/validation/ai-review-real-bug/summary.zh-CN.md)及中断回滚演练。
 
 ## 5.0.5-rc · 2026-12-19
 

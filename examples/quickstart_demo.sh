@@ -16,7 +16,7 @@ run_case() {
     before=$(git -C "$repo" rev-parse main)
     : > "$DEMO_RESULT"
     python3 -B "$root/scripts/workflow_runner.py" --repo "$repo" \
-        --allow-env DEMO_GATE,DEMO_RESULT \
+        --require-structured-verdict --allow-env DEMO_GATE,DEMO_RESULT \
         --dev-cmd "$edit && git add . && git commit -qm demo" \
         --test-cmd 'test "$(cat greeting.txt)" = hello' \
         --review-cmd "$setup"'python3 -I "$DEMO_GATE" > "$DEMO_RESULT"

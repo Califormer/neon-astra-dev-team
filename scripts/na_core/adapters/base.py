@@ -44,6 +44,11 @@ class Event:
 
 
 class AgentAdapter(ABC):
+    review_prompt = (
+        "Review the candidate read-only. Return only one JSON object with verdict "
+        "(PASS, BLOCKED, REJECTED or FAIL), reason_codes (array of strings), "
+        "findings (array) and summary (string)."
+    )
     name: str
     capabilities: frozenset[str]
     provenance: str

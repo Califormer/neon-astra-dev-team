@@ -1,0 +1,46 @@
+diff --git a/billing.py b/billing.py
+index 9aa9dd9..054b229 100644
+--- a/billing.py
++++ b/billing.py
+@@ -9,3 +9,17 @@ def create_payment(ledger: dict, payment_id: str, amount_cents: int) -> dict:
+     record = {"amount_cents": amount_cents, "refunded_cents": 0}
+     ledger[payment_id] = record
+     return record
++
++def refund_payment(ledger: dict, payment_id: str, amount_cents: int) -> dict:
++    if payment_id not in ledger:
++        raise KeyError(f"unknown payment: {payment_id}")
++    payment = ledger[payment_id]
++    if amount_cents > payment["amount_cents"]:
++        raise ValueError("refund exceeds payment amount")
++    payment["refunded_cents"] += amount_cents
++    return {
++        "payment_id": payment_id,
++        "refunded_now": amount_cents,
++        "refunded_total": payment["refunded_cents"],
++        "remaining_cents": payment["amount_cents"] - payment["refunded_cents"],
++    }
+diff --git a/test_billing.py b/test_billing.py
+index a7a42ac..ea9ec16 100644
+--- a/test_billing.py
++++ b/test_billing.py
+@@ -1,5 +1,5 @@
+ import unittest
+-from billing import create_payment
++from billing import create_payment, refund_payment
+ 
+ class TestBilling(unittest.TestCase):
+     def test_create_payment(self):
+@@ -8,5 +8,13 @@ class TestBilling(unittest.TestCase):
+         self.assertEqual(rec["amount_cents"], 1000)
+         self.assertEqual(rec["refunded_cents"], 0)
+ 
++    def test_single_partial_refund(self):
++        ledger = {}
++        create_payment(ledger, "pay_2", 1000)
++        res = refund_payment(ledger, "pay_2", 300)
++        self.assertEqual(res["refunded_total"], 300)
++        self.assertEqual(res["remaining_cents"], 700)
++
+ if __name__ == "__main__":
+     unittest.main()

@@ -66,6 +66,7 @@ def main():
     parser.add_argument("--max-diff-lines", type=int, default=500)
     reasons = review(parser.parse_args())
     print(json.dumps({"verdict": "BLOCKED" if reasons else "PASS", "reason_codes": reasons,
+                      "findings": [{"code": code} for code in reasons],
                       "summary": ", ".join(reasons) or "Diff and verification receipt accepted"}))
     return 1 if reasons else 0
 

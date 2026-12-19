@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import os
+import platform
+import sys
 from pathlib import Path
 import re
 import shlex
@@ -81,15 +83,35 @@ def _command_model(argv: list[str]) -> str | None:
     return override or _configured_model()
 
 
+def _unwrap_npm_codex_elf(candidate: str) -> str:
+    """Resolve npm @openai/codex/bin/codex.js wrapper to its native Linux ELF binary for memfd pinning."""
+    if sys.platform != "linux":
+        return candidate
+    try:
+        real = Path(candidate).resolve(strict=True)
+    except OSError:
+        return candidate
+    if real.name != "codex.js" or real.parent.name != "bin":
+        return candidate
+    arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(platform.machine().lower())
+    if not arch:
+        return candidate
+    pkg_dir = real.parent.parent / "node_modules" / f"@openai" / f"codex-linux-{arch}" / "vendor"
+    for native in sorted(pkg_dir.glob("*/bin/codex")):
+        if native.is_file() and os.access(native, os.X_OK):
+            return str(native)
+    return candidate
+
+
 def resolve_codex_bin(explicit: str | None = None) -> str:
     if explicit:
-        return explicit
+        return _unwrap_npm_codex_elf(explicit)
     found = shutil.which("codex")
     if found:
-        return found
+        return _unwrap_npm_codex_elf(found)
     local_bin = Path.home() / ".local" / "bin" / "codex"
     if local_bin.is_file():
-        return str(local_bin)
+        return _unwrap_npm_codex_elf(str(local_bin))
     return "codex"
 
 
@@ -127,14 +149,11 @@ class CodexAdapter(AgentAdapter):
             f"model_reasoning_effort={effort}",
             "-C",
             str(workdir),
-            "-s",
-            sandbox,
-            "--ephemeral",
         ]
         if sandbox == "workspace-write":
-            cmd.append("--approve-for-me")
+            cmd.extend(["--ephemeral", "--approve-for-me"])
         else:
-            cmd.extend(["-c", 'approval_policy="never"'])
+            cmd.extend(["-s", sandbox, "--ephemeral", "-c", 'approval_policy="never"'])
         cmd.extend(["--json", prompt])
         return cmd
 

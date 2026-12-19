@@ -46,6 +46,14 @@ def pinned_executable(path, expected):
         mode = os.fstat(src.fileno()).st_mode
         if not stat.S_ISREG(mode) or not mode & 0o111:
             raise OSError("invalid executable")
+        real_path = os.path.realpath(path)
+        sibling_helpers = any(Path(real_path).parent.glob("codex-*"))
+        if sibling_helpers:
+            if hashlib.file_digest(src, "sha256").hexdigest() != expected:
+                raise OSError("executable changed after resolution")
+            logging.getLogger(__name__).info("verified executable with sibling helpers in-place")
+            yield real_path, ()
+            return
         script = src.peek(2).startswith(b"#!")
         fd = os.memfd_create("codex", os.MFD_CLOEXEC | os.MFD_ALLOW_SEALING)
         stack.callback(os.close, fd)
@@ -66,6 +74,20 @@ def pinned_executable(path, expected):
 class SandboxBackend:
     capabilities: Capabilities
 
+    verification_kind = "verification_cmd"
+
+    def route(self, *, verification: bool, inference: bool):
+        if verification and self.verification_kind == "verification_cmd":
+            return self, self.verification_kind
+        if inference:
+            return self if self.capabilities.uid == "separate" else None, "agent_inference"
+        if self.capabilities.uid == "separate":
+            raise RuntimeError("dedicated account requires direct Codex inference")
+        return None, "local_cmd"
+
+    def share_receipt(self, fd: int) -> None:
+        """Same-user stages can already read the private receipt."""
+
     def spawn(self, argv, env, cwd, policy: ExecutionPolicy):
         if self.capabilities.platform == "linux" and sys.platform != "linux":
             raise OSError("sandbox requires Linux")
@@ -83,6 +105,7 @@ class SandboxBackend:
 
 
 class LocalWorktreeBackend(SandboxBackend):
+    verification_kind = "local_cmd"
     capabilities = Capabilities("posix", "same", "host", "host")
 
     def prepare(self, argv, env, cwd, policy, resources):
@@ -180,6 +203,10 @@ class DockerBackend(SandboxBackend):
 
 class OsUserBackend(BubblewrapBackend):
     capabilities = Capabilities("linux", "separate", "snapshot for verification", "offline for verification")
+
+    def share_receipt(self, fd: int) -> None:
+        os.fchown(fd, -1, self.account.pw_gid)
+        os.fchmod(fd, 0o640)
 
     def __init__(self, user):
         self.account = self.lookup_account(user)

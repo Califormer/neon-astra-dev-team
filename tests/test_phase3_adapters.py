@@ -40,6 +40,10 @@ class Phase3Adapters(unittest.TestCase):
         self.assertEqual(cmd, ["codex", "exec", "-m", "model", "-c", "model_reasoning_effort=xhigh",
                                "-C", str(ROOT), "-s", "read-only", "--ephemeral", "-c",
                                'approval_policy="never"', "--json", "check"])
+        wcmd = orchestrator.build_codex_exec_cmd("build", ROOT, "low", "workspace-write", "model", "codex")
+        self.assertEqual(wcmd, ["codex", "exec", "-m", "model", "-c", "model_reasoning_effort=low",
+                                "-C", str(ROOT), "--ephemeral", "--approve-for-me", "--json", "build"])
+        self.assertNotIn("-s", wcmd)
         self.assertIs(for_command(cmd), CODEX)
         self.assertEqual(CODEX.plan(cmd).argv, cmd)
         self.assertIs(for_command("codex exec --json | cat"), SHELL)

@@ -132,13 +132,23 @@ class MultiCli(unittest.TestCase):
         self.assertIn("unverified builder", self.workflow("PASS", require_verified_provenance=True)[1]["error"])
         self.assertIn("TRIPPED", self.workflow("PASS", max_tokens=20)[1]["status"])
 
-    def test_stable(self):
+    def test_structured_provider_review(self):
+        answer = json.dumps(dict(verdict="PASS", reason_codes=[], findings=[], summary="ok"))
+        rc, state = self.workflow(answer, require_structured_verdict=True)
+        self.assertEqual(rc, 0, state.get("error"))
+        rc, state = self.workflow("PASS", require_structured_verdict=True)
+        self.assertNotEqual(rc, 0)
+        self.assertIn("structured", state["error"])
+
+    def test_release_candidate(self):
         manifest = json.loads((ROOT / "manifest.json").read_text())
         project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-        self.assertEqual((version.VERSION, version.SCHEMA_VERSION), ("5.1.0", "5.0"))
-        self.assertEqual((manifest["version"], manifest["schema_version"]), ("5.1.0", "5.0"))
-        self.assertEqual(manifest["maturity_tier"], "stable")
+        self.assertEqual((version.VERSION, version.SCHEMA_VERSION), ("5.1.0-rc.1", "5.0"))
+        self.assertEqual((manifest["version"], manifest["schema_version"]), ("5.1.0-rc.1", "5.0"))
+        self.assertEqual(manifest["maturity_tier"], "rc")
+        self.assertEqual(manifest["lifecycle_stage"], "release-candidate")
         self.assertEqual(project["version"], version.VERSION)
         self.assertEqual(project["dependencies"], [])
-        for doc in ("SKILL.md", "README.md", "README.zh-CN.md", "references/stage-contracts.md", "CHANGELOG.md"):
+        for doc in ("SKILL.md", "README.md", "README.zh-CN.md", "references/stage-contracts.md",
+                    "references/stage-contracts.zh-CN.md", "CHANGELOG.md", "CHANGELOG.zh-CN.md"):
             self.assertIn(version.VERSION, (ROOT / doc).read_text()[:600])

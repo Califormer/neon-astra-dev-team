@@ -4,7 +4,7 @@ English | [简体中文](stage-contracts.zh-CN.md)
 
 `scripts/workflow_runner.py` calls `na_core` to lock the repository, checkpoint stages in SQLite WAL at `.neon-astra/state.db` and integrate commits in a dedicated Git worktree. Use `scripts/verify_workflow_gate.py` with `--route` for routing or `--stage <design|module|optimization|release> --manifest <file> [--repo-root <path>]` for validation.
 
-## v5.1.0 admission and recovery (schema 5.0)
+## v5.1.0-rc.1 admission and recovery (schema 5.0)
 
 The v5 contract fixes `--builder-adapter` and `--reviewer-adapter` independently. TOML uses `builder_adapter` and `reviewer_adapter`. Omit both to retain legacy command selection. Use `--query` for the task, for example `--builder-adapter claude --reviewer-adapter gemini --query 'Fix the parser' --test-cmd 'python3 -m unittest'`. Configure local CLI authentication and tool permissions first. Builders must commit. Provider edit modes can still deny Git commands.
 
@@ -14,6 +14,14 @@ The v5 contract fixes `--builder-adapter` and `--reviewer-adapter` independently
 | `claude` | Successful terminal Claude Code result | Reported model and session when present, unverified |
 | `gemini` | Headless response or final assistant deltas followed by success | Optional init markers, unverified. Missing fields stay unknown |
 | `shell` | Command verdict, including structured JSON | Self-reported markers or none |
+
+Built-in reviewers request a JSON object in the final assistant message. Shell reviewers can write it to stdout. Use raw JSON or a `json` code fence. Enable `--require-structured-verdict` or set `require_structured_verdict = true` in TOML to require all four fields. Otherwise legacy text such as `PASS` still works. Resume inherits the saved setting and rejects changes.
+
+```json
+{"verdict":"PASS","reason_codes":[],"findings":[],"summary":"Checks passed"}
+```
+
+Only `PASS` approves. An explicit `BLOCKED`, `REJECTED` or `FAIL` overrides approval.
 
 Only shell accepts the corresponding `--dev-cmd` or `--review-cmd`. Only Codex accepts the corresponding `--codex-dev-prompt` or `--codex-review-prompt`, which overrides its generated prompt. Fallback commands retain their original command semantics. Tool output and stderr cannot approve review.
 

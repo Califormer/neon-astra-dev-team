@@ -1,25 +1,59 @@
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=77.0.0"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "neon-astra-dev-team"
-version = "5.1.0"
-description = "Source-checkout skill for POSIX Git worktree workflows with SQLite checkpoints and audit trails"
+version = "5.1.0-rc.1"
+description = "POSIX Git worktree workflow orchestrator with SQLite WAL checkpoints, cryptographic audit chains, and structured AI review gates"
 readme = "README.md"
 requires-python = ">=3.11"
-license = {text = "MIT"}
+license = "MIT"
+license-files = ["LICENSE"]
 authors = [{name = "neon-astra-dev-team maintainers"}]
+keywords = ["ai-agents", "codex", "git-worktree", "sqlite", "workflow", "code-review"]
 dependencies = []
 classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
     "Operating System :: POSIX",
     "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Software Development :: Quality Assurance",
 ]
 
-# Run from the checkout. The top-level scripts and formulas packages are not published to PyPI.
+[project.urls]
+Homepage = "https://github.com/Califormer/neon-astra-dev-team"
+Repository = "https://github.com/Califormer/neon-astra-dev-team"
+Issues = "https://github.com/Califormer/neon-astra-dev-team/issues"
+Changelog = "https://github.com/Califormer/neon-astra-dev-team/blob/main/CHANGELOG.md"
+
+[project.scripts]
+neon-astra = "neon_astra.cli:main_runner"
+neon-astra-report = "neon_astra.cli:main_report"
+neon-astra-gate = "neon_astra.cli:main_gate"
+neon-astra-mount = "neon_astra.cli:main_mount"
+
 [tool.setuptools]
-packages = ["scripts", "scripts.na_core", "scripts.na_core.adapters", "scripts.na_core.stages", "formulas"]
+packages = [
+    "neon_astra",
+    "neon_astra._scripts",
+    "neon_astra._scripts.na_core",
+    "neon_astra._scripts.na_core.adapters",
+    "neon_astra._scripts.na_core.stages",
+    "neon_astra.formulas",
+]
+
+[tool.setuptools.package-dir]
+"neon_astra" = "neon_astra"
+"neon_astra._scripts" = "scripts"
+"neon_astra._scripts.na_core" = "scripts/na_core"
+"neon_astra._scripts.na_core.adapters" = "scripts/na_core/adapters"
+"neon_astra._scripts.na_core.stages" = "scripts/na_core/stages"
+"neon_astra.formulas" = "formulas"
 
 [tool.setuptools.package-data]
-scripts = ["complexity_baseline.json"]
-formulas = ["*.json"]
+"neon_astra._scripts" = ["complexity_baseline.json"]
+"neon_astra.formulas" = ["*.json"]

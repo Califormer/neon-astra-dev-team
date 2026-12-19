@@ -45,7 +45,7 @@ from .common import (
 )
 
 if TYPE_CHECKING:
-    from ..orchestrator import _Workflow
+    from ..workflow_context import _Workflow
 
 
 def _setup_module_worktrees(ctx: _Workflow, build_base: str) -> None:

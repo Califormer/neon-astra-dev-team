@@ -4,7 +4,7 @@
 
 `scripts/workflow_runner.py` 会调用 `na_core` 给仓库加锁，把各阶段检查点记进 `.neon-astra/state.db`（SQLite WAL），再在独立的 Git worktree 里集成提交。路由用 `scripts/verify_workflow_gate.py --route`，阶段门禁校验用 `--stage <design|module|optimization|release> --manifest <file> [--repo-root <path>]`。
 
-## v5.1.0 准入与恢复规则（Schema 5.0）
+## v5.1.0-rc.1 准入与恢复规则（Schema 5.0）
 
 v5 契约把 `--builder-adapter` 和 `--reviewer-adapter` 拆开配置，TOML 里对应 `builder_adapter` 和 `reviewer_adapter`。两个都不传时，沿用原来的命令选择方式。任务内容用 `--query` 传入，比如 `--builder-adapter claude --reviewer-adapter gemini --query 'Fix the parser' --test-cmd 'python3 -m unittest'`。跑之前先配好本地 CLI 登录和工具权限。构建方必须自己提交代码，注意有些提供商的编辑模式仍可能拦截 Git 命令。
 
@@ -14,6 +14,14 @@ v5 契约把 `--builder-adapter` 和 `--reviewer-adapter` 拆开配置，TOML �
 | `claude` | 正常结束的 Claude Code 最终结果 | 有上报时记录模型和会话，算未验证（unverified） |
 | `gemini` | headless 响应，或最终助手增量输出加成功状态 | 可选 init 标记，未验证；缺的字段保持 unknown |
 | `shell` | 命令输出的裁决内容（含结构化 JSON） | 自报标记，或无 |
+
+内置评审器默认要求在最后一条助手消息中返回 JSON 对象。Shell 评审器可写入标准输出。支持原始 JSON 或带 `json` 标记的代码块。通过 `--require-structured-verdict` 或 TOML 中的 `require_structured_verdict = true` 强制要求全部四个字段。默认仍兼容 `PASS` 等纯文本。续跑沿用已保存的设置，禁止更改。
+
+```json
+{"verdict":"PASS","reason_codes":[],"findings":[],"summary":"检查通过"}
+```
+
+只有 `PASS` 可以放行。`BLOCKED`、`REJECTED` 或 `FAIL` 均优先于放行结论。
 
 只有 `shell` 接受对应的 `--dev-cmd` 或 `--review-cmd`；只有 `codex` 接受对应的 `--codex-dev-prompt` 或 `--codex-review-prompt`（会覆盖默认生成的提示词）。兜底命令（fallback）保持原来的命令语义。工具输出和 stderr 都不能用来放行评审。
 

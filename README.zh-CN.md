@@ -1,11 +1,11 @@
-# Neon + Astra Dev Team 5.1.0
+# Neon + Astra Dev Team 5.1.0-rc.1
 
 [English](README.md) | 简体中文
 
 [![CI](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml/badge.svg)](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Release 5.1.0](https://img.shields.io/badge/Release-5.1.0-green)](CHANGELOG.zh-CN.md)
+[![Release 5.1.0-rc.1](https://img.shields.io/badge/Release-5.1.0--rc.1-orange)](CHANGELOG.zh-CN.md)
 
 在独立的 Git worktree 中构建改动、对集成候选分支运行测试，并在本地合入前要求评审结论。SQLite 检查点支持查看进度，也能从中断处续跑。核心代码只依赖 Python 标准库，运行环境需要 POSIX、Python 3.11+、SQLite 3.35+ 和 Git。
 
@@ -24,9 +24,18 @@
 | [SwarmGit](https://github.com/rjben/swarm-git) | 为每个代理分配独立的分支和工作树。 |
 | [VNX](https://github.com/Vinix24/vnx-orchestration) | 结合确定性检查、第二个模型的评审和人工决策，保留任务派发回执。 |
 
-## 快速上手
+## 安装与快速上手
 
-以普通用户身份在源码目录或解压后的发布包根目录运行以下命令。
+支持通过 wheel 或 PyPI（启用 OIDC Trusted Publishing 发布后）直接安装 `neon_astra` 包：
+
+```sh
+pip install --pre neon-astra-dev-team
+neon-astra --doctor --json
+```
+
+安装后提供四个命令行入口：`neon-astra`、`neon-astra-report`、`neon-astra-gate` 和 `neon-astra-mount`。
+
+也可以不安装，直接以普通用户身份在源码目录或解压后的发布包根目录运行：
 
 ```sh
 bash examples/quickstart_demo.sh
@@ -111,6 +120,14 @@ v5 固定了两个独立选项 `--builder-adapter` 和 `--reviewer-adapter`，�
 | `claude` | Claude Code 成功结束时的 result | 可选的模型和会话标记，未经验证 |
 | `gemini` | 无头模式的 response，或成功结束前最后一轮助手增量 | 可选的 init 标记，未经验证，缺失字段保持未知 |
 | `shell` | 命令输出的评审结论，支持 JSON | 自报或无身份信息 |
+
+内置评审器默认要求在最后一条助手消息中返回 JSON 对象。Shell 评审器可写入标准输出。支持原始 JSON 或带 `json` 标记的代码块。通过 `--require-structured-verdict` 或 TOML 中的 `require_structured_verdict = true` 强制要求全部四个字段。默认仍兼容 `PASS` 等纯文本。续跑沿用已保存的设置，禁止更改。
+
+```json
+{"verdict":"PASS","reason_codes":[],"findings":[],"summary":"检查通过"}
+```
+
+只有 `PASS` 可以放行。`BLOCKED`、`REJECTED` 或 `FAIL` 均优先于放行结论。
 
 显式选择时，仅 shell 可用对应的 `--dev-cmd` 或 `--review-cmd`。仅 Codex 可用对应的 `--codex-dev-prompt` 或 `--codex-review-prompt` 覆盖自动提示词。备用命令语义不变。工具输出和标准错误不能批准评审。
 
@@ -222,9 +239,9 @@ python3 -B -m unittest discover -s "$TOOLS/tests"
 发布打包脚本要求两个项目都处于干净的 Git 工作区。它会归档两个提交中的已跟踪文件、剔除字节码，并对解压出的每个文件逐一核验。默认生产包保留设计历史；`--oss` 开源包会剔除 `docs/history/`，并校验公开项目文件及两份 MIT 许可证是否齐全。打包脚本优先查找同级目录的 `tool-library`，其次查找 `~/neon-tools/tool-library`。请在核心仓库根目录执行：
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.0-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.0-rc.1-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.1.0-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.1.0-rc.1-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

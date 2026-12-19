@@ -28,7 +28,7 @@ from ..verdict_stream import (
 from .common import _INTEGRATION_STAGES, EXIT_FAILED, _has_cmd, _Result
 
 if TYPE_CHECKING:
-    from ..orchestrator import _Workflow
+    from ..workflow_context import _Workflow
 
 
 def _stage_discovery(ctx: _Workflow) -> _Result | None:

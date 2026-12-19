@@ -131,6 +131,8 @@ def _runner_options(parser):
     parser.add_argument("--allow-untested-promote", action=argparse.BooleanOptionalAction, help="Explicitly permit promotion without TEST")
     parser.add_argument("--enforce-claims", action=argparse.BooleanOptionalAction, help="Require every BUILD-modified file to be declared in file_claims")
     parser.add_argument("--require-distinct-reviewer", action=argparse.BooleanOptionalAction, help="Require REVIEW to emit provenance distinct from BUILD actors")
+    parser.add_argument("--require-structured-verdict", action=argparse.BooleanOptionalAction,
+                        help="Require a complete JSON review verdict, pinned on resume")
     parser.add_argument("--require-verified-provenance", action=argparse.BooleanOptionalAction, help="Require every BUILD and REVIEW to have provenance from a direct `codex exec --json` event stream (rejects self-reported custom stdout)")
     parser.add_argument("--module-claim", dest="module_claims_cli", action="append", help="Pre-declare module file/dir claim as module=path (repeatable; sealed before subprocess execution)")
     parser.add_argument("--pr-evidence", help="New Markdown file for a completed promotion")

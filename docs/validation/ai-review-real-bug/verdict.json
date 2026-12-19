@@ -1,0 +1,35 @@
+{
+  "verdict": "BLOCKED",
+  "reason_codes": [
+    "CUMULATIVE_OVER_REFUND",
+    "NON_POSITIVE_REFUND",
+    "INVALID_REFUND_AMOUNT_TYPE"
+  ],
+  "findings": [
+    {
+      "file": "billing.py",
+      "line": 17,
+      "severity": "critical",
+      "issue": "Refund validation compares each request against the original payment amount without accounting for previous refunds.",
+      "trigger": "Create a 1000-cent payment, refund 700 cents, then refund 400 cents.",
+      "impact": "Both refunds succeed, producing 1100 cents refunded and a negative remaining balance of -100 cents. Repeated requests can cause unlimited over-refunding."
+    },
+    {
+      "file": "billing.py",
+      "line": 17,
+      "severity": "high",
+      "issue": "Zero and negative refund amounts are accepted.",
+      "trigger": "Refund -100 cents against a 1000-cent payment with no previous refunds.",
+      "impact": "The refunded total becomes -100 cents and the remaining balance becomes 1100 cents. Negative requests can erase recorded refunds, while zero-value requests incorrectly report success."
+    },
+    {
+      "file": "billing.py",
+      "line": 17,
+      "severity": "high",
+      "issue": "The refund amount lacks runtime validation enforcing integer cents and excluding booleans.",
+      "trigger": "Pass 0.5, True, or float('nan') as the refund amount.",
+      "impact": "Fractional cents and boolean amounts are accepted. NaN bypasses the upper-bound comparison and corrupts both the cumulative refund total and remaining balance, including subsequent calculations."
+    }
+  ],
+  "summary": "Three confirmed financial correctness defects require blocking the change. The existing tests cover only a single valid partial refund and miss cumulative over-refunding and invalid inputs. All reported triggers were reproduced in memory during the read-only review. No files were modified."
+}

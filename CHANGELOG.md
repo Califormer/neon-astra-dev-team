@@ -2,12 +2,15 @@
 
 English | [简体中文](CHANGELOG.zh-CN.md)
 
-## 5.1.0 Stable · 2026-12-19
+## 5.1.0-rc.1 Release candidate · 2026-12-19
 
+- Built-in reviewers now request JSON. Use `--require-structured-verdict` to enforce it across resumes. Split run setup, workflow state, stage execution and rollback into separate modules.
 - Froze v5 CLI, TOML and formula contracts at schema 5.0. Choose `--builder-adapter` and `--reviewer-adapter` or the corresponding underscore keys. Legacy commands and fallback chains remain supported.
 - Added Claude Code terminal results and Gemini CLI headless responses. Both report unverified identity when available. Shell markers remain self-reported. Only pinned direct Codex sessions qualify for verified trust.
 - Bound explicit adapter settings on resume. Keep the original formula and commands. Pending rollback can restore an owned target without the verification backend. Concurrent changes require operator review.
-- Published [validation evidence](docs/validation/README.md) for Python, JavaScript, Go and interrupted recovery.
+- Fixed three live `codex-cli 0.177.4` integration bugs: removed `-s workspace-write` + `--approve-for-me` conflict, unwrapped npm `codex.js` to its native Linux ELF binary, and verified executables with sibling `codex-*` helpers in place instead of relocating to `/memfd`.
+- Added PyPI-safe `neon_astra` namespace packaging with console entry points (`neon-astra`, `neon-astra-report`, `neon-astra-gate`, `neon-astra-mount`) and `.github/workflows/publish.yml` (OIDC Trusted Publishing).
+- Published [validation evidence](docs/validation/README.md) including [live Codex multi-repo runs](docs/validation/codex-live-multi-repo/summary.md) (Python, Node.js, Go), a [live AI reviewer catching 3 real billing bugs](docs/validation/ai-review-real-bug/summary.md), and rollback/interrupted recovery drills.
 
 ## 5.0.5-rc · 2026-12-19
 

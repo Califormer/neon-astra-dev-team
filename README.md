@@ -1,11 +1,11 @@
-# Neon + Astra Dev Team 5.1.0
+# Neon + Astra Dev Team 5.1.0-rc.1
 
 English | [简体中文](README.zh-CN.md)
 
 [![CI](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml/badge.svg)](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Release 5.1.0](https://img.shields.io/badge/Release-5.1.0-green)](CHANGELOG.md)
+[![Release 5.1.0-rc.1](https://img.shields.io/badge/Release-5.1.0--rc.1-orange)](CHANGELOG.md)
 
 Build in isolated Git worktrees, test the integrated candidate and require a review verdict before local promotion. SQLite checkpoints let you inspect progress and resume interrupted runs. The core uses only the Python standard library. It requires POSIX, Python 3.11+, SQLite 3.35+ and Git.
 
@@ -24,9 +24,18 @@ After worktree isolation, which commit can reach the target branch? Neon-Astra c
 | [SwarmGit](https://github.com/rjben/swarm-git) | Give each agent a separate Git branch and worktree. |
 | [VNX](https://github.com/Vinix24/vnx-orchestration) | Combine deterministic gates, second-model review, human decisions and dispatch receipts. |
 
-## Quickstart
+## Installation & Quickstart
 
-From the root of a checkout or extracted release, run as an ordinary user.
+Install the PyPI-ready `neon_astra` package from a wheel or PyPI (once published via OIDC Trusted Publishing):
+
+```sh
+pip install --pre neon-astra-dev-team
+neon-astra --doctor --json
+```
+
+Installed console entry points: `neon-astra`, `neon-astra-report`, `neon-astra-gate`, and `neon-astra-mount`.
+
+Or run directly from the root of a checkout or extracted release as an ordinary user:
 
 ```sh
 bash examples/quickstart_demo.sh
@@ -111,6 +120,14 @@ The v5 contract fixes `--builder-adapter` and `--reviewer-adapter` independently
 | `claude` | Successful terminal Claude Code result | Reported model and session when present, unverified |
 | `gemini` | Headless response or final assistant deltas followed by success | Optional init markers, unverified. Missing fields stay unknown |
 | `shell` | Command verdict, including structured JSON | Self-reported markers or none |
+
+Built-in reviewers request a JSON object in the final assistant message. Shell reviewers can write it to stdout. Use raw JSON or a `json` code fence. Enable `--require-structured-verdict` or set `require_structured_verdict = true` in TOML to require all four fields. Otherwise legacy text such as `PASS` still works. Resume inherits the saved setting and rejects changes.
+
+```json
+{"verdict":"PASS","reason_codes":[],"findings":[],"summary":"Checks passed"}
+```
+
+Only `PASS` approves. An explicit `BLOCKED`, `REJECTED` or `FAIL` overrides approval.
 
 Only shell accepts the corresponding `--dev-cmd` or `--review-cmd`. Only Codex accepts the corresponding `--codex-dev-prompt` or `--codex-review-prompt`, which overrides its generated prompt. Fallback commands retain their original command semantics. Tool output and stderr cannot approve review.
 
@@ -222,9 +239,9 @@ The default Promptfoo configuration uses the offline Python runner provider. The
 The release packager requires clean Git checkouts for both projects. It archives tracked files from both commits, omits bytecode and verifies every extracted payload file. The default production bundle retains design history. The OSS bundle excludes `docs/history/` and requires the public project files and both MIT licenses. The packager looks for an adjacent tool library first, then `~/neon-tools/tool-library`. Run from the core checkout.
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.0-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.0-rc.1-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.1.0-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.1.0-rc.1-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

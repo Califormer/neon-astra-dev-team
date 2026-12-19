@@ -85,8 +85,9 @@ def check_binding(ctx):
     state, store = ctx.state, ctx.store
     policy = state["policy"]
     binding = {key: policy[key] for key in ("formula_sha256", "protection", "sandbox", "rules_sha256")}
-    if "adapter_sha256" in policy:
-        binding["adapter_sha256"] = policy["adapter_sha256"]
+    for key in ("adapter_sha256", "require_structured_verdict"):
+        if key in policy:
+            binding[key] = policy[key]
     saved = store.last_audit_detail(state["run_id"], "GRAPH", "GRAPH_BOUND")
     if saved is not None and saved != binding:
         raise ValueError("graph or protection binding disagrees with audit history")
