@@ -9,7 +9,7 @@
 
 在独立的 Git worktree 中构建改动、对集成候选分支运行测试，并在本地合入前要求评审结论。SQLite 检查点支持查看进度，也能从中断处续跑。核心代码只依赖 Python 标准库，运行环境需要 POSIX、Python 3.11+、SQLite 3.35+ 和 Git。
 
-**Neon**（架构）、**Astra**（实现）和 **Reviewer**（评审）都是可替换的角色。架构侧定方案和验收标准，实现侧提交代码改动，评审侧以只读方式检查候选分支。只要遵守[阶段契约](references/stage-contracts.md)，任何 CLI 或 Shell 代理都能承担这些角色。直接调用 Codex、Jev 和配套工具库都是可选项。
+**Neon**（架构）、**Astra**（实现）和 **Reviewer**（评审）都是可替换的角色。架构侧定方案和验收标准，实现侧提交代码改动，评审侧以只读方式检查候选分支。只要遵守[阶段契约](references/stage-contracts.zh-CN.md)，任何 CLI 或 Shell 代理都能承担这些角色。直接调用 Codex、Jev 和配套工具库都是可选项。
 
 ## 为什么选择 Neon-Astra？与同类工具对比
 

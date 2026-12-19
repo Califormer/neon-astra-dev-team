@@ -1,5 +1,7 @@
 # Stage Contracts, Routing & Acceptance Rubric
 
+English | [简体中文](stage-contracts.zh-CN.md)
+
 `scripts/workflow_runner.py` calls `na_core` to lock the repository, checkpoint stages in SQLite WAL at `.neon-astra/state.db` and integrate commits in a dedicated Git worktree. Use `scripts/verify_workflow_gate.py` with `--route` for routing or `--stage <design|module|optimization|release> --manifest <file> [--repo-root <path>]` for validation.
 
 ## v5.1.0 admission and recovery (schema 5.0)
