@@ -1,6 +1,6 @@
 # Neon + Astra Dev Team 5.1.0-rc.1
 
-English | [简体中文](README.zh-CN.md)
+English | [简体中文](https://github.com/Califormer/neon-astra-dev-team/blob/main/README.zh-CN.md)
 
 [![CI](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml/badge.svg)](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/neon-astra-dev-team?include_prereleases&color=blue)](https://pypi.org/project/neon-astra-dev-team/)
@@ -10,7 +10,7 @@ English | [简体中文](README.zh-CN.md)
 
 Build in isolated Git worktrees, test the integrated candidate and require a review verdict before local promotion. SQLite checkpoints let you inspect progress and resume interrupted runs. The core uses only the Python standard library. It requires POSIX, Python 3.11+, SQLite 3.35+ and Git.
 
-**Neon** (Architect), **Astra** (Builder/Implementer) and **Reviewer** are pluggable roles. The architect defines the design and acceptance criteria, the builder commits changes and the reviewer checks the candidate read-only. Any CLI or shell agent that follows the [stage contracts](references/stage-contracts.md) can fill a role. Direct Codex integration, Jev and the companion tool library are optional.
+**Neon** (Architect), **Astra** (Builder/Implementer) and **Reviewer** are pluggable roles. The architect defines the design and acceptance criteria, the builder commits changes and the reviewer checks the candidate read-only. Any CLI or shell agent that follows the [stage contracts](https://github.com/Califormer/neon-astra-dev-team/blob/main/references/stage-contracts.md) can fill a role. Direct Codex integration, Jev and the companion tool library are optional.
 
 ## Why Neon-Astra & Comparison
 
@@ -42,9 +42,9 @@ Or run directly from the root of a checkout or extracted release as an ordinary 
 bash examples/quickstart_demo.sh
 ```
 
-The [demo](examples/quickstart_demo.sh) promotes a greeting to local `main` in a temporary repository. It then tries a protected path, an oversized change and a missing receipt. Expect three `BLOCKED` verdicts. The script checks the target ref after each attempt and removes the repository on exit.
+The [demo](https://github.com/Califormer/neon-astra-dev-team/blob/main/examples/quickstart_demo.sh) promotes a greeting to local `main` in a temporary repository. It then tries a protected path, an oversized change and a missing receipt. Expect three `BLOCKED` verdicts. The script checks the target ref after each attempt and removes the repository on exit.
 
-The [reference reviewer](examples/review_gate.py) compares the base and candidate commits and reads the runner's receipt outside the candidate worktree. It ignores builder-supplied reports and never reruns tests outside the verification sandbox. It protects `.github/workflows/` and `SECURITY.md`, caps additions plus deletions at 500 lines and blocks binary diffs. Repeat `--protected-prefix` to replace the defaults and set `--max-diff-lines` to change the cap. Run the script from a trusted checkout and add project-specific acceptance checks.
+The [reference reviewer](https://github.com/Califormer/neon-astra-dev-team/blob/main/examples/review_gate.py) compares the base and candidate commits and reads the runner's receipt outside the candidate worktree. It ignores builder-supplied reports and never reruns tests outside the verification sandbox. It protects `.github/workflows/` and `SECURITY.md`, caps additions plus deletions at 500 lines and blocks binary diffs. Repeat `--protected-prefix` to replace the defaults and set `--max-diff-lines` to change the cap. Run the script from a trusted checkout and add project-specific acceptance checks.
 
 ## Platform & Storage Constraints
 
@@ -132,7 +132,7 @@ Only `PASS` approves. An explicit `BLOCKED`, `REJECTED` or `FAIL` overrides appr
 
 Only shell accepts the corresponding `--dev-cmd` or `--review-cmd`. Only Codex accepts the corresponding `--codex-dev-prompt` or `--codex-review-prompt`, which overrides its generated prompt. Fallback commands retain their original command semantics. Tool output and stderr cannot approve review.
 
-Upgrade with schema 5.0 unchanged. Supply the same formula, configuration, selectors, task and fallback chain on resume. A pending rollback checks ownership before restoring the ref and can finish without the pinned verification backend. If the target advanced, stop for operator review. See the [validation matrix](docs/validation/compatibility-matrix.md).
+Upgrade with schema 5.0 unchanged. Supply the same formula, configuration, selectors, task and fallback chain on resume. A pending rollback checks ownership before restoring the ref and can finish without the pinned verification backend. If the target advanced, stop for operator review. See the [validation matrix](https://github.com/Califormer/neon-astra-dev-team/blob/main/docs/validation/compatibility-matrix.md).
 
 Adapters prepare commands and decode evidence. Core controls process execution, budgets, sandboxing, executable pins, trust, reviewer independence, operator approval and Git promotion. Schema 5.0 and command fingerprints are unchanged, so existing checkpoints can resume with the same configuration.
 
@@ -170,7 +170,7 @@ Generated Codex prompts use stage-scoped context. `--distilled-rules PATH` reads
 
 ## Formulas and transition limits
 
-Use `--formula feature`, `bugfix`, `refactor`, `evolve`, or a local formula path. Existing v4 defaults still work. The [feature formula](formulas/feature.json) shows the v5 JSON schema. Repeat the same formula and execution profile on resume.
+Use `--formula feature`, `bugfix`, `refactor`, `evolve`, or a local formula path. Existing v4 defaults still work. The [feature formula](https://github.com/Califormer/neon-astra-dev-team/blob/main/formulas/feature.json) shows the v5 JSON schema. Repeat the same formula and execution profile on resume.
 
 Every v5 graph has an integer `max_transitions` (default 256). The audit ledger counts stage starts, including transport attempts, and graph edges, including retries, rechecks and resumes. `--max-iterations 0` disables only the separate stage invocation limit. An exhausted graph stops with `TRIPPED_GRAPH`. Safety rollback remains available.
 
@@ -252,4 +252,4 @@ unzip -q "$BUNDLE" -d "$VERIFY"
 
 ## License and trademarks
 
-Distributed under the [MIT License](LICENSE). See [contributing](CONTRIBUTING.md), [security reporting](SECURITY.md) and the [changelog](CHANGELOG.md). Third-party product names and trademarks belong to their respective owners. References to providers and tools imply no affiliation or endorsement.
+Distributed under the [MIT License](https://github.com/Califormer/neon-astra-dev-team/blob/main/LICENSE). See [contributing](https://github.com/Califormer/neon-astra-dev-team/blob/main/CONTRIBUTING.md), [security reporting](https://github.com/Califormer/neon-astra-dev-team/blob/main/SECURITY.md) and the [changelog](https://github.com/Califormer/neon-astra-dev-team/blob/main/CHANGELOG.md). Third-party product names and trademarks belong to their respective owners. References to providers and tools imply no affiliation or endorsement.
