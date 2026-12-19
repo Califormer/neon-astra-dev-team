@@ -76,3 +76,21 @@ class ReleaseTests(unittest.TestCase):
                         "commit", "-qam", "accidental path"], cwd=tools, check=True)
         with self.assertRaisesRegex(ValueError, "private reference"):
             package_release(self.output, *self.roots, oss=True)
+
+    def test_complexity_source_checks_supports_wheel_layout(self):
+        from na_core.complexity import source_checks
+
+        with tempfile.TemporaryDirectory() as tmp:
+            pkg_root = Path(tmp) / "neon_astra"
+            scripts_dir = pkg_root / "_scripts" / "na_core"
+            scripts_dir.mkdir(parents=True)
+            (scripts_dir / "__init__.py").write_text('"""Import-free."""\n', encoding="utf-8")
+            (scripts_dir / "sample.py").write_text("def ok():\n    return 1\n", encoding="utf-8")
+            (pkg_root / "_scripts" / "complexity_baseline.json").write_text(
+                json.dumps({"neon-astra-dev-team/scripts/na_core/sample.py::ok": 101}),
+                encoding="utf-8",
+            )
+            checks = {row["case"]: row for row in source_checks(pkg_root, None)}
+            self.assertTrue(checks["zero_import"]["passed"], checks)
+            self.assertTrue(checks["complexity"]["passed"], checks)
+

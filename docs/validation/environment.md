@@ -2,7 +2,7 @@
 
 English | [简体中文](environment.zh-CN.md)
 
-Workflow `5.1.1-rc.2`, schema `5.0`. Officially supported adapters: **Shell** and **Codex CLI**. Claude Code and Gemini CLI remain **Experimental (fixture-only, unverified live)**.
+Workflow `5.1.1`, schema `5.0`. Officially supported adapters: **Shell** and **Codex CLI**. Claude Code and Gemini CLI remain **Experimental (fixture-only, unverified live)**.
 
 | Runtime | Observed version |
 | --- | --- |

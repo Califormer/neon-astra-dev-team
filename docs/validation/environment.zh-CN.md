@@ -2,7 +2,7 @@
 
 [English](environment.md) | 简体中文
 
-工作流版本 `5.1.1-rc.2`，Schema `5.0`。当前正式支持的适配器为 **Shell** 与 **Codex CLI**；Claude Code 与 Gemini CLI 标注为**实验性（仅夹具验证，无真实联调）**。
+工作流版本 `5.1.1`，Schema `5.0`。当前正式支持的适配器为 **Shell** 与 **Codex CLI**；Claude Code 与 Gemini CLI 标注为**实验性（仅夹具验证，无真实联调）**。
 
 | 运行时 | 实测版本 |
 | --- | --- |

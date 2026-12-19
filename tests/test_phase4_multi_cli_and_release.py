@@ -143,10 +143,10 @@ class MultiCli(unittest.TestCase):
     def test_release_candidate(self):
         manifest = json.loads((ROOT / "manifest.json").read_text())
         project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-        self.assertEqual((version.VERSION, version.SCHEMA_VERSION), ("5.1.1-rc.2", "5.0"))
-        self.assertEqual((manifest["version"], manifest["schema_version"]), ("5.1.1-rc.2", "5.0"))
-        self.assertEqual(manifest["maturity_tier"], "rc")
-        self.assertEqual(manifest["lifecycle_stage"], "release-candidate")
+        self.assertEqual((version.VERSION, version.SCHEMA_VERSION), ("5.1.1", "5.0"))
+        self.assertEqual((manifest["version"], manifest["schema_version"]), ("5.1.1", "5.0"))
+        self.assertEqual(manifest["maturity_tier"], "stable")
+        self.assertEqual(manifest["lifecycle_stage"], "stable")
         self.assertEqual(project["version"], version.VERSION)
         self.assertEqual(project["dependencies"], [])
         for doc in ("SKILL.md", "README.md", "README.zh-CN.md", "references/stage-contracts.md",

@@ -2,6 +2,12 @@
 
 English | [简体中文](CHANGELOG.zh-CN.md)
 
+## 5.1.1 Stable · 2026-12-19
+
+- **Fixed PyPI wheel layout bug in `complexity.py`**: Caught during clean-room second-host verification — `neon-astra-gate --self-test` now resolves both source-checkout `scripts/` and wheel-installed `neon_astra/_scripts/` layouts and normalizes complexity baseline keys consistently, backed by a regression test in `tests/test_package_release.py`.
+- **Second-host clean-room PyPI & Bubblewrap verification**: Verified public PyPI installation, `neon-astra --doctor --json` (`bubblewrap: PASS`), and end-to-end `PASS` promotion + `BLOCKED` rejection under `--require-sandbox --require-review-isolation` on an independent Ubuntu 24.04.2 LTS host with working Bubblewrap namespaces (see [second-host-verification/summary.md](docs/validation/second-host-verification/summary.md)).
+- **Promoted to Stable `5.1.1`**: Consolidates all `5.1.1-rc.1` and `5.1.1-rc.2` hardening (default strict structured JSON review verdicts, `shlex` Codex sandbox-bypass detection, persisted `.neon-astra/review-verdict-<run_id>.json` artifacts, Linux Landlock partial write-hardening with explicit boundary docs, Codex non-fatal stream error fix, refreshed multi-repo live Codex evidence, and the 30-pair / 60-sample blinded benchmark). Officially supported adapters remain **Shell** and **Codex CLI**; Claude Code and Gemini CLI remain **Experimental (fixture-only)**.
+
 ## 5.1.1-rc.2 Release candidate · 2026-12-19
 
 - **Hardened Codex bypass detection & persisted review verdicts**: Upgraded `detect_codex_sandbox_bypass()` from substring checks to `shlex.split` argv parsing (`--dangerously-bypass-approvals-and-sandbox`, `--yolo`, `-s`/`--sandbox=danger-full-access`, `-c`/`--config sandbox_mode=danger-full-access`). Every REVIEW run now persists its full structured JSON verdict (`verdict`, `reason_codes`, `findings`, `summary`) to `.neon-astra/review-verdict-<run_id>.json` and records the filename in the audit log.

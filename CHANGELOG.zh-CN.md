@@ -2,6 +2,12 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 5.1.1 正式版 · 2026-12-19
+
+- **修复 PyPI wheel 目录布局下的 `complexity.py` 缺陷**：在独立第二宿主机洁净实装验收中捕获——`neon-astra-gate --self-test` 现同时兼容源码目录 `scripts/` 与 wheel 安装目录 `neon_astra/_scripts/`，并统一归一化复杂度基线键名，已在 `tests/test_package_release.py` 补齐回归单测。
+- **补充独立第二宿主机洁净环境（PyPI + Bubblewrap）验证**：在另一台具备可用非特权 Bubblewrap 的 Ubuntu 24.04.2 LTS 宿主机上，无本地源码直接从公网 PyPI 安装并验证 `neon-astra --doctor --json`（`bubblewrap: PASS`）以及 `--require-sandbox --require-review-isolation` 下的 `PASS` 晋升与 `BLOCKED` 拦截（详见 [second-host-verification/summary.zh-CN.md](docs/validation/second-host-verification/summary.zh-CN.md)）。
+- **摘除 RC，晋升为 `5.1.1` 正式版**：合并 `5.1.1-rc.1` 与 `5.1.1-rc.2` 全部加固项（默认强制结构化 JSON 评审裁决、`shlex` 参数级绕过检测、全量留存 `.neon-astra/review-verdict-<run_id>.json`、Linux Landlock 防写边界明示、Codex 非致命流事件修复、多仓库真机复测与 30 组 60 样本盲测基准）。正式支持适配器仍为 **Shell** 与 **Codex CLI**；Claude Code 与 Gemini CLI 维持**实验性（仅夹具）**。
+
 ## 5.1.1-rc.2 候选版 · 2026-12-19
 
 - **绕过检测升级与评审原始结论留存**：`detect_codex_sandbox_bypass()` 从字符串匹配升级为 `shlex.split` 参数解析，覆盖 `--dangerously-bypass-approvals-and-sandbox`、`--yolo`、`-s`/`--sandbox=danger-full-access` 及 `-c`/`--config sandbox_mode=danger-full-access`。每次 REVIEW 的完整结构化 JSON 裁决（`verdict`、`reason_codes`、`findings`、`summary`）现在会写入 `.neon-astra/review-verdict-<run_id>.json`，并在审计日志中记录文件名。
