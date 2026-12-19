@@ -17,6 +17,8 @@ from . import (
     control_plane,
     guards,
     reconciler,
+    review_isolation,
+    sandbox,
     transport_guard,
 )
 from .adapters import REGISTRY
@@ -63,6 +65,7 @@ class _StageAttempt:
     defer_terminal: bool
     post_validate: Any
     on_commit_mutate: Any
+    review_detail: dict | None = None
     failed_check: dict | None = None
     verification: tuple[_Command, int] | None = None
 
@@ -76,6 +79,8 @@ class _StageAttempt:
     ) -> tuple[int, dict[str, Any]]:
         ctx, stage_name, defer_terminal = self.ctx, self.name, self.defer_terminal
         state, store = ctx.state, ctx.store
+        if self.review_detail and audit_d:
+            audit_d.setdefault("detail", {}).update(self.review_detail)
         if stage_name in ("LINT", "TEST", "REVIEW") and audit_d and audit_d["event"] in ("STEP_FAILED", "REVIEW_REJECTED"):
             ctx.fixable_failure = True
 
@@ -121,9 +126,22 @@ class _StageAttempt:
             _GIT_DEADLINE_LOCAL.proc_registry = prev_to_reg
         return rec_head
 
-    def _runner(self, invocation):
+    def _runner(self, invocation, cmd, provider):
+        review = self.name == "REVIEW"
+        isolated = review and not invocation and not provider and type(self.ctx.backend) in (
+            sandbox.BubblewrapBackend, sandbox.DockerBackend)
+        if review:
+            if isolated:
+                level = "docker" if isinstance(self.ctx.backend, sandbox.DockerBackend) else "bwrap"
+            else:
+                level = "landlock_partial" if review_isolation.landlock_available() else "none"
+            self.review_detail = dict(runner_isolation=level, legacy_verdict_enabled=not self.structured,
+                                      legacy_verdict_fallback_used=False,
+                                      codex_sandbox_bypass=review_isolation.detect_codex_sandbox_bypass(cmd))
+            if self.ctx.state["policy"].get("require_review_isolation") and not isolated:
+                return None, None
         backend, kind = self.ctx.backend.route(
-            verification=self.name in {"TEST", "QA", "LINT"}, inference=bool(invocation),
+            verification=isolated or self.name in {"TEST", "QA", "LINT"}, inference=bool(invocation),
         )
         return ProcessRunner(backend), kind
 
@@ -210,7 +228,7 @@ class _StageAttempt:
             return
         stats["evidence"] = evidence
         if self.check_review_verdict:
-            ok, reason = _evaluate_review_verdict(evidence.assistant_text, "", require_structured_verdict=self.structured)
+            ok, reason = _evaluate_review_verdict(evidence.assistant_text, "", self.structured, telemetry=stats)
             if stats.get("reject") or stats.get("malformed_verdict"):
                 ok, reason = False, stats.get("reject") or stats["malformed_verdict"]
             stats["review_result"] = (ok, reason)
@@ -253,36 +271,34 @@ class _StageAttempt:
             )
             if provider:
                 s_stats["provider"] = provider
-            runner, kind = self._runner(invocation)
+            runner, kind = self._runner(invocation, cmd, provider)
+            if runner is None:
+                return self.fail(EXIT_FAILED, "FAILED", "--require-review-isolation needs Bubblewrap or Docker for REVIEW",
+                                 {"stage": stage_name, "event": "REVIEW_ISOLATION_REQUIRED"})
+            before_meta = review_isolation.capture_worktree_metadata(cwd) if self.review_detail else None
             eligible = invocation and invocation.trusted and kind == "agent_inference" and self._unchanged({})
             timeout = max(0, deadline - time.monotonic())
             try:
                 rc, out, err, timed_out, dur_ms = runner.run(
                     invocation.argv if invocation else cmd, cwd, timeout, env_extra=env,
                     stream_stats=s_stats, use_subreaper=True, proc_registry=ctx.proc_registry,
+                    landlock=(self.review_detail or {}).get("runner_isolation") == "landlock_partial",
                     kind=kind, protected=ctx.protected_files,
                     binary_sha256=invocation.binary_sha256 if invocation and kind == "agent_inference" else None,
                 )
             except _RunnerSignalInterrupt as sig_exc:
-                toks_i = int(s_stats.get("tokens", 0))
-                cost_i = s_stats.get("cost_usd", decimal.Decimal(0))
-                tok_ovf_i = bool(s_stats.get("token_overflow"))
-                rec_head = self.record_head(-1)
-                def _mut_sig(message=str(sig_exc)) -> None:
-                    with ctx.usage_lock:
-                        ctx._record_usage(toks_i, cost_i, tok_ovf_i)
-                    state["status"] = "INTERRUPTED"
-                    state["error"] = message
-                store.save_run(state, audit={"stage": stage_name, "event": "INTERRUPTED", "tokens": toks_i, "cost_usd": float(cost_i), "head": rec_head, "detail": {"error": str(sig_exc)}}, mutate_state=_mut_sig)
+                self.record_interruption(str(sig_exc), 0, self._usage(s_stats))
                 raise
             store.verify_tamper_seal(state["run_id"], where=f"post_stage:{stage_name}")
-            toks = int(s_stats.get("tokens", 0))
-            cost_dec = s_stats.get("cost_usd", decimal.Decimal(0))
-            tok_ovf = bool(s_stats.get("token_overflow"))
+            usage_delta = self._usage(s_stats)
+            toks, cost_dec, tok_ovf = usage_delta
             cost = float(cost_dec)
-            usage_delta = (toks, cost_dec, tok_ovf)
             with ctx.usage_lock:
                 ctx.reservations.pop(stage_name, None)
+            if before_meta is not None and not review_isolation.verify_worktree_metadata(cwd, before_meta):
+                return self.fail(EXIT_FAILED, "FAILED", "REVIEW mutated candidate worktree metadata",
+                                 {"stage": stage_name, "event": "REVIEW_MUTATED_CANDIDATE", "duration_ms": dur_ms,
+                                  "tokens": toks, "cost_usd": cost}, apply_usage=usage_delta)
             if provider and not timed_out:
                 self._read_provider(provider, out, s_stats, rc)
             if rc > 0 and not timed_out and eligible and self._retry(
@@ -300,7 +316,7 @@ class _StageAttempt:
                     ctx._record_usage(*usage_delta)
 
             store.save_run(state, audit={
-                "stage": stage_name, "event": "STAGE_FAILOVER", "exit_code": rc,
+                "stage": stage_name, "event": "STAGE_FAILOVER", "exit_code": rc, "detail": self.review_detail,
                 "timed_out": timed_out, "duration_ms": dur_ms, "tokens": toks, "cost_usd": cost,
             }, mutate_state=charge_primary)
             cmd, fallback_cmd, provider = fallback_cmd, None, None
@@ -311,6 +327,19 @@ class _StageAttempt:
         if rc and stage_name in {"TEST", "LINT"} and ctx.control.send_code:
             out = control_plane.evidence({"stage": stage_name, "failure": err or out})
             err = ""
+        self._evaluate_result(invocation, provider, timed_out, out, rc, s_stats)
+        if self.review_detail:
+            self.review_detail["legacy_verdict_fallback_used"] = bool(s_stats.get("legacy_fallback_used"))
+        if stage_name in ("LINT", "TEST", "QA"):
+            self.verification = (cmd, rc)
+        return self.finish(rc, out, err, timed_out, timeout, dur_ms, s_stats, usage_delta, invocation)
+
+    @staticmethod
+    def _usage(stats):
+        return int(stats.get("tokens", 0)), stats.get("cost_usd", decimal.Decimal(0)), bool(stats.get("token_overflow"))
+
+    def _evaluate_result(self, invocation, provider, timed_out, out, rc, s_stats):
+        stage_name, store, state = self.name, self.ctx.store, self.ctx.state
         if invocation and self.check_review_verdict:
             s_stats.update(approve=None, last_agent_message_approve=s_stats.get("stdout_agent_approve"))
         if invocation and not timed_out and (s_stats.get("stdout_truncated") or not guards.valid_protocol(out)):
@@ -321,9 +350,6 @@ class _StageAttempt:
                 s_stats["drain_error"] = "invalid Codex JSONL protocol"
         if self.check_review_verdict and not provider:
             s_stats["review_result"] = evaluate_stream(out, s_stats, self.structured)
-        if stage_name in ("LINT", "TEST", "QA"):
-            self.verification = (cmd, rc)
-        return self.finish(rc, out, err, timed_out, timeout, dur_ms, s_stats, usage_delta, invocation)
 
     def finish(self, rc: int, out: str, err: str, timed_out: bool, timeout: float, dur_ms: int,
                s_stats: dict, usage_delta: tuple, invocation: guards.CodexInvocation | None) -> _Result | None:
@@ -438,7 +464,7 @@ class _StageAttempt:
             state["error"] = message
         store.save_run(
             state,
-            audit={"stage": stage_name, "event": "INTERRUPTED", "duration_ms": dur_ms, "tokens": toks, "cost_usd": cost, "head": rec_head, "detail": {"error": message}},
+            audit={"stage": stage_name, "event": "INTERRUPTED", "duration_ms": dur_ms, "tokens": toks, "cost_usd": cost, "head": rec_head, "detail": {"error": message, **(self.review_detail or {})}},
             mutate_state=_mut_sig_post,
         )
 
@@ -527,7 +553,7 @@ class _StageAttempt:
             commit_sha=head,
             stdout_sha256=s_stats["stdout_sha256"],
             cmd_fingerprint=self.fingerprint,
-            audit={"stage": stage_name, "event": "STEP_END", "exit_code": 0, "duration_ms": dur_ms, "tokens": toks, "cost_usd": cost, "head": head},
+            audit={"stage": stage_name, "event": "STEP_END", "detail": self.review_detail, "exit_code": 0, "duration_ms": dur_ms, "tokens": toks, "cost_usd": cost, "head": head},
             mutate_state=_apply_stage_usage,
         )
         return None

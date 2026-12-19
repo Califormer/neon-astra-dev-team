@@ -1,12 +1,12 @@
-# Neon + Astra Dev Team 5.1.0-rc.1
+# Neon + Astra Dev Team 5.1.1-rc.1
 
 English | [简体中文](https://github.com/Califormer/neon-astra-dev-team/blob/main/README.zh-CN.md)
 
 [![CI](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml/badge.svg)](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml)
 [![PyPI](https://img.shields.io/pypi/v/neon-astra-dev-team?include_prereleases&color=blue)](https://pypi.org/project/neon-astra-dev-team/)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
-[![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Release 5.1.0-rc.1](https://img.shields.io/badge/Release-5.1.0--rc.1-orange)](CHANGELOG.md)
+[![License MIT](https://img.shields.io/badge/License-MIT-green)](https://github.com/Califormer/neon-astra-dev-team/blob/main/LICENSE)
+[![Release 5.1.1-rc.1](https://img.shields.io/badge/Release-5.1.1--rc.1-orange)](https://github.com/Califormer/neon-astra-dev-team/blob/main/CHANGELOG.md)
 
 Build in isolated Git worktrees, test the integrated candidate and require a review verdict before local promotion. SQLite checkpoints let you inspect progress and resume interrupted runs. The core uses only the Python standard library. It requires POSIX, Python 3.11+, SQLite 3.35+ and Git.
 
@@ -62,7 +62,7 @@ python3 scripts/workflow_runner.py --config neon-astra.toml --sandbox-backend au
 
 `--doctor` checks Python 3.11+, Git worktrees, SQLite WAL, Bubblewrap namespace execution and Docker daemon readiness. Use `--docker-image IMAGE` to check a local image. A missing optional backend produces WARN. FAIL blocks admission, and UNKNOWN means the filesystem could not be identified. The runner checks the worktree, Git common directory, resolved database and optional `--audit-anchor-file` before opening the ledger. Detected network mounts require an explicit `--allow-network-fs` on each invocation. This recorded exception cannot guarantee WAL or lock safety.
 
-`auto` tries Bubblewrap, then Docker with an explicit local image, then local execution. `--require-sandbox` alone requests automatic selection and forbids local verification. Only TEST, QA, LINT and deploy checks receive this isolation. Shell BUILD and REVIEW commands run locally, and agent inference keeps its own controls. Inspect `policy.sandbox_posture` for the decision and execution classes. Resume rechecks the pinned profile and stops if it fails. Pending rollback can still complete.
+`auto` tries Bubblewrap, then Docker with an explicit local image, then local execution. `--require-sandbox` alone requests automatic selection and forbids local verification. Bubblewrap and Docker isolate TEST, QA, LINT, deploy checks and Shell REVIEW using a read-only snapshot. Shell BUILD runs locally. The reference Git reviewer needs the local worktree and verification receipt, which the offline snapshot excludes. Inspect `policy.sandbox_posture` for the decision and execution classes. Resume rechecks the pinned profile and stops if it fails. Pending rollback can still complete.
 
 ### Back up a running workflow
 
@@ -118,11 +118,13 @@ The v5 contract fixes `--builder-adapter` and `--reviewer-adapter` independently
 | Adapter | Review evidence on stdout | Identity and trust |
 | --- | --- | --- |
 | `codex` | Last completed assistant message in direct exec JSONL | Verified only with matching operator pins and a valid session |
-| `claude` | Successful terminal Claude Code result | Reported model and session when present, unverified |
-| `gemini` | Headless response or final assistant deltas followed by success | Optional init markers, unverified. Missing fields stay unknown |
+| `claude` *(Experimental, fixture-only)* | Successful terminal Claude Code result | Reported model and session when present, unverified live |
+| `gemini` *(Experimental, fixture-only)* | Headless response or final assistant deltas followed by success | Optional init markers, unverified live. Missing fields stay unknown |
 | `shell` | Command verdict, including structured JSON | Self-reported markers or none |
 
-Built-in reviewers request a JSON object in the final assistant message. Shell reviewers can write it to stdout. Use raw JSON or a `json` code fence. Enable `--require-structured-verdict` or set `require_structured_verdict = true` in TOML to require all four fields. Otherwise legacy text such as `PASS` still works. Resume inherits the saved setting and rejects changes.
+Built-in reviewers request a JSON object in the final assistant message. Shell reviewers can write it to stdout. Use raw JSON or a `json` code fence. New runs require all four fields by default. For a legacy text reviewer, use `--no-require-structured-verdict` or `require_structured_verdict = false` in TOML. The `--allow-legacy-verdict` alias is deprecated. Resume preserves the saved policy, including legacy behavior for older ledgers without this field, and rejects changes.
+
+Use `--require-review-isolation` to block REVIEW unless Bubblewrap or Docker runs it. This setting is pinned on resume. Local and inference reviews use partial Landlock write restrictions when available on Linux, plus a post-run metadata check. Landlock cannot prevent operations such as `chmod`. REVIEW records `runner_isolation` and `codex_sandbox_bypass` independently.
 
 ```json
 {"verdict":"PASS","reason_codes":[],"findings":[],"summary":"Checks passed"}
@@ -240,9 +242,9 @@ The default Promptfoo configuration uses the offline Python runner provider. The
 The release packager requires clean Git checkouts for both projects. It archives tracked files from both commits, omits bytecode and verifies every extracted payload file. The default production bundle retains design history. The OSS bundle excludes `docs/history/` and requires the public project files and both MIT licenses. The packager looks for an adjacent tool library first, then `~/neon-tools/tool-library`. Run from the core checkout.
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.0-rc.1-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.1-rc.1-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.1.0-rc.1-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.1.1-rc.1-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

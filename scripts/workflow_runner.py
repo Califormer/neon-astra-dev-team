@@ -132,7 +132,11 @@ def _runner_options(parser):
     parser.add_argument("--enforce-claims", action=argparse.BooleanOptionalAction, help="Require every BUILD-modified file to be declared in file_claims")
     parser.add_argument("--require-distinct-reviewer", action=argparse.BooleanOptionalAction, help="Require REVIEW to emit provenance distinct from BUILD actors")
     parser.add_argument("--require-structured-verdict", action=argparse.BooleanOptionalAction,
-                        help="Require a complete JSON review verdict, pinned on resume")
+                        help="Require a complete JSON review verdict (default: enabled for new runs), pinned on resume")
+    parser.add_argument("--require-review-isolation", action=argparse.BooleanOptionalAction,
+                        help="Require Bubblewrap or Docker for REVIEW, pinned on resume")
+    parser.add_argument("--allow-legacy-verdict", action="store_true", default=False,
+                        help="Deprecated alias for --no-require-structured-verdict (legacy regex fallback; scheduled for removal in v6.0.0)")
     parser.add_argument("--require-verified-provenance", action=argparse.BooleanOptionalAction, help="Require every BUILD and REVIEW to have provenance from a direct `codex exec --json` event stream (rejects self-reported custom stdout)")
     parser.add_argument("--module-claim", dest="module_claims_cli", action="append", help="Pre-declare module file/dir claim as module=path (repeatable; sealed before subprocess execution)")
     parser.add_argument("--pr-evidence", help="New Markdown file for a completed promotion")
@@ -182,6 +186,12 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_OK
     _runner_options(parser)
     args = parser.parse_args(argv)
+    if vars(args).pop("allow_legacy_verdict"):
+        if getattr(args, "require_structured_verdict", None) is True:
+            parser.error("--allow-legacy-verdict conflicts with --require-structured-verdict")
+        args.require_structured_verdict = False
+    if getattr(args, "require_structured_verdict", None) is False:
+        print("WARNING: legacy regex review verdict fallback enabled (deprecated; scheduled for removal in v6.0.0)", file=sys.stderr)
 
     cli = {k: v for k, v in vars(args).items() if k not in {"doctor", "json", "formula", "config", "preset", "inspect", "self_test"}}
     try:

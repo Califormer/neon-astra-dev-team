@@ -62,8 +62,9 @@ def _snapshot(ctx):
     policy = state["policy"]
     bound = {k: policy.get(k) for k in ("protection", "required_gates", "formula_sha256", "rules_sha256",
              "sandbox", "enforce_claims", "require_verified_provenance", "require_distinct_reviewer")}
-    if "require_structured_verdict" in policy:
-        bound["require_structured_verdict"] = policy["require_structured_verdict"]
+    for key in ("require_structured_verdict", "require_review_isolation"):
+        if key in policy:
+            bound[key] = policy[key]
     bound.update(deploy=cmd_fingerprint(ctx.deploy_check_cmd), limits=state["limits"])
     snapshot = dict(run_id=state["run_id"], repo=str(repo), head=_git_ref_sha(repo, "HEAD"),
                     branch=_git_branch(repo), target_ref=target, target_sha=old, candidate_sha=candidate,

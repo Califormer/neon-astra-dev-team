@@ -10,9 +10,9 @@ import tempfile
 import unittest
 
 if __package__:
-    from .test_helpers import require_local_git_config, setUpModule
+    from .test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 else:
-    from test_helpers import require_local_git_config, setUpModule
+    from test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
@@ -90,7 +90,7 @@ class TestV42MatrixAndGuards(unittest.TestCase):
                         "subprocess.run(['git','add', f'{m}.txt'], check=True); "
                         "subprocess.run(['git','commit','-m', f'feat {m}'], check=True)"
                     )
-                    pass_review = _py_cmd("print('VERDICT: PASS')")
+                    pass_review = PASS_REVIEW
                     pass_test = _py_cmd("print('ok')")
 
                     if case == "design_single_pass":
@@ -212,7 +212,7 @@ class TestV42MatrixAndGuards(unittest.TestCase):
                 repo_path=repo, modules=["worker"],
                 module_claims={"api": ["shared.txt"]},
                 dev_cmd=trespass_dev,
-                test_cmd=_py_cmd("print('ok')"), review_cmd=_py_cmd("print('VERDICT: PASS')"),
+                test_cmd=_py_cmd("print('ok')"), review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc, runner.EXIT_FAILED)
             self.assertIn("file_claims violation", st["error"])
@@ -230,7 +230,7 @@ class TestV42MatrixAndGuards(unittest.TestCase):
             rc, st = runner.run_workflow(
                 repo_path=repo, modules=["core"],
                 dev_cmd=unclaimed_dev, test_cmd=_py_cmd("print('ok')"),
-                review_cmd=_py_cmd("print('VERDICT: PASS')"),
+                review_cmd=PASS_REVIEW,
                 enforce_claims=True,
             )
             self.assertEqual(rc, runner.EXIT_FAILED)
@@ -250,7 +250,7 @@ class TestV42MatrixAndGuards(unittest.TestCase):
             rc, st = runner.run_workflow(
                 repo_path=repo, modules=["core"],
                 dev_cmd=dev_cmd, test_cmd=_py_cmd("print('ok')"),
-                review_cmd=_py_cmd("print('VERDICT: PASS')"),
+                review_cmd=PASS_REVIEW,
                 require_distinct_reviewer=True,
             )
             self.assertEqual(rc, runner.EXIT_FAILED)
@@ -274,7 +274,7 @@ class TestV42MatrixAndGuards(unittest.TestCase):
             rc, st = runner.run_workflow(
                 repo_path=repo, modules=["core"],
                 dev_cmd=dev_cmd, test_cmd=_py_cmd("print('ok')"),
-                review_cmd=same_rev,
+                require_structured_verdict=False, review_cmd=same_rev,
             )
             self.assertEqual(rc, runner.EXIT_FAILED)
             self.assertIn("self-review blocked", st["error"])
@@ -297,7 +297,7 @@ class TestV42MatrixAndGuards(unittest.TestCase):
             rc, st = runner.run_workflow(
                 repo_path=repo, modules=["core"],
                 dev_cmd=dev_cmd, test_cmd=_py_cmd("print('ok')"),
-                review_cmd=distinct_rev,
+                require_structured_verdict=False, review_cmd=distinct_rev,
                 require_distinct_reviewer=True,
             )
             self.assertEqual(rc, runner.EXIT_OK, msg=st)

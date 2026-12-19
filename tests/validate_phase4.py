@@ -7,7 +7,7 @@ import subprocess
 import sys
 import tempfile
 
-from test_helpers import hermetic_git_env
+from test_helpers import PASS_REVIEW, hermetic_git_env
 
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "docs/validation"
@@ -63,7 +63,7 @@ def exercise(repo, project, case):
     before = git("rev-parse", "main")
     assert not git("status", "--porcelain")
     build = f"echo '{code}' > {source} && git add {source} && git commit -qm implement"
-    review = f'test -s "$NA_VERIFICATION_EVIDENCE_PATH" && git diff --check {before} HEAD && echo PASS'
+    review = f'test -s "$NA_VERIFICATION_EVIDENCE_PATH" && git diff --check {before} HEAD && ' + PASS_REVIEW
     if case in ("builder", "changed", "missing"):
         build = "exit 17"
     if case == "blocked":

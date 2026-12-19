@@ -16,9 +16,9 @@ import tempfile
 import unittest
 
 if __package__:
-    from .test_helpers import require_local_git_config, setUpModule
+    from .test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 else:
-    from test_helpers import require_local_git_config, setUpModule
+    from test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
@@ -76,7 +76,7 @@ class TestV43TrustBoundaries(unittest.TestCase):
                     module_claims={"api": [claim_form]},
                     dev_cmd=edit_src_a,
                     test_cmd=_py_cmd("print('ok')"),
-                    review_cmd=_py_cmd("print('VERDICT: PASS')"),
+                    review_cmd=PASS_REVIEW,
                 )
                 self.assertEqual(rc, runner.EXIT_FAILED, f"claim {claim_form!r} should have blocked src/a.py")
                 self.assertIn("file_claims violation", st["error"])
@@ -97,7 +97,7 @@ class TestV43TrustBoundaries(unittest.TestCase):
                 enforce_claims=True,
                 dev_cmd=edit_src2,
                 test_cmd=_py_cmd("print('ok')"),
-                review_cmd=_py_cmd("print('VERDICT: PASS')"),
+                review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc, runner.EXIT_OK, st)
             self.assertEqual(st["status"], "DONE")
@@ -140,7 +140,7 @@ class TestV43TrustBoundaries(unittest.TestCase):
                 modules=["core"],
                 dev_cmd=dev_cmd,
                 test_cmd=_py_cmd("print('ok')"),
-                review_cmd=custom_review,
+                require_structured_verdict=False, review_cmd=custom_review,
                 require_distinct_reviewer=True,
                 require_verified_provenance=True,
             )
@@ -154,7 +154,7 @@ class TestV43TrustBoundaries(unittest.TestCase):
                 modules=["core"],
                 dev_cmd=dev_cmd,
                 test_cmd=_py_cmd("print('ok')"),
-                review_cmd=custom_review,
+                require_structured_verdict=False, review_cmd=custom_review,
                 require_distinct_reviewer=True,
                 pr_evidence=str(pr_path),
             )
@@ -178,7 +178,7 @@ class TestV43TrustBoundaries(unittest.TestCase):
                 "    print(json.dumps({'type': 'thread.started', 'thread_id': 'dev-neon-1'}))\n"
                 "else:\n"
                 "    print(json.dumps({'type': 'thread.started', 'thread_id': 'thr_verified_99'}))\n"
-                "    print(json.dumps({'type': 'item.completed', 'item': {'type': 'agent_message', 'text': 'VERDICT: PASS'}}))\n",
+                "    print(json.dumps({'type': 'item.completed', 'item': {'type': 'agent_message', 'text': json.dumps(dict(verdict='PASS', reason_codes=[], findings=[], summary='ok'))}}))\n",
                 encoding="utf-8",
             )
             fake_codex.chmod(fake_codex.stat().st_mode | stat.S_IXUSR)
@@ -222,7 +222,7 @@ class TestV43TrustBoundaries(unittest.TestCase):
                 enforce_claims=True,
                 dev_cmd=tamper_claim_dev,
                 test_cmd=_py_cmd("print('ok')"),
-                review_cmd=_py_cmd("print('VERDICT: PASS')"),
+                review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc, runner.EXIT_FAILED)
             self.assertEqual(st["status"], "FAILED")
@@ -249,7 +249,7 @@ class TestV43TrustBoundaries(unittest.TestCase):
                 modules=["core"],
                 dev_cmd=tamper_cp_dev,
                 test_cmd=_py_cmd("print('ok')"),
-                review_cmd=_py_cmd("print('VERDICT: PASS')"),
+                review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc, runner.EXIT_FAILED)
             self.assertEqual(st["status"], "FAILED")
@@ -276,7 +276,7 @@ class TestV43TrustBoundaries(unittest.TestCase):
                 modules=["core"],
                 dev_cmd=dev_cmd,
                 test_cmd=_py_cmd("print('ok')"),
-                review_cmd=review_cmd,
+                require_structured_verdict=False, review_cmd=review_cmd,
             )
             self.assertEqual(rc, runner.EXIT_OK, st)
             db_path = Path(st["db_path"])

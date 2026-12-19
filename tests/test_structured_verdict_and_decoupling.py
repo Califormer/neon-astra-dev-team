@@ -1,6 +1,7 @@
 """Release candidate review contracts and orchestration boundaries."""
 import ast
 import graphlib
+import io
 import json
 from pathlib import Path
 import shlex
@@ -11,15 +12,16 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from test_helpers import setUpModule
+from test_helpers import PASS_REVIEW, setUpModule
 
 ROOT = Path(__file__).resolve().parents[1]
 SCRIPTS = ROOT / "scripts"
 sys.path.insert(0, str(SCRIPTS))
 import workflow_runner as runner
-from na_core import orchestrator, run_bootstrap, stage_attempt, stage_pipeline, verdict_legacy, verdict_parser, workflow_context
+from na_core import config, orchestrator, run_bootstrap, stage_attempt, stage_pipeline, verdict_legacy, verdict_parser, workflow_context
 from na_core.adapters import CLAUDE, CODEX, GEMINI
 
+BUILD = "echo ok > change && git add change && git commit -qm change"
 PASS = dict(verdict="PASS", reason_codes=[], findings=[], summary="Checks passed")
 RAW = json.dumps(PASS)
 FENCED = f"```json\n{json.dumps(PASS, indent=2)}\n```"
@@ -111,6 +113,89 @@ class VerdictContract(unittest.TestCase):
         runner._init_temp_git_repo(repo)
         rc, state = run(RAW, "--require-structured-verdict")
         self.assertEqual(rc, runner.EXIT_OK, state.get("error"))
+
+    def test_default_and_starter_are_strict(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        starter = root / "starter.toml"
+        config.write_starter(starter)
+        self.assertNotIn("require_structured_verdict = false", starter.read_text())
+        for i, flags in enumerate(([], ["--config", starter])):
+            repo = root / str(i)
+            runner._init_temp_git_repo(repo)
+            result = self.cli(repo, "echo PASS", *flags)
+            self.assertEqual(result.returncode, runner.EXIT_FAILED, result.stderr)
+            state = json.loads(result.stdout)
+            self.assertIs(state["policy"]["require_structured_verdict"], True)
+            self.assertIn("structured", state["error"])
+            with runner.StateStore(repo / ".neon-astra/state.db", read_only=True) as store:
+                detail = store.last_audit_detail(state["run_id"], "REVIEW", "REVIEW_REJECTED")
+                self.assertFalse(detail["legacy_verdict_enabled"])
+                self.assertFalse(detail["legacy_verdict_fallback_used"])
+
+    def cli(self, repo, review, *flags):
+        return subprocess.run([sys.executable, "-B", runner.__file__, "--repo", repo,
+                               "--dev-cmd", BUILD, "--test-cmd", "true", "--review-cmd", review, *flags],
+                              text=True, capture_output=True)
+
+    def test_alias_warning_and_fallback_telemetry(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        alias = "--allow-legacy-verdict"
+        for i, (flag, command, used) in enumerate(((alias, "echo PASS", True),
+                                                   ("--no-require-structured-verdict", PASS_REVIEW, False))):
+            repo = root / str(i)
+            runner._init_temp_git_repo(repo)
+            result = self.cli(repo, command, flag)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertIn("deprecated", result.stderr)
+            state = json.loads(result.stdout)
+            self.assertIs(state["policy"]["require_structured_verdict"], False)
+            with runner.StateStore(repo / ".neon-astra/state.db", read_only=True) as store:
+                detail = store.last_audit_detail(state["run_id"], "REVIEW", "STEP_END")
+                self.assertIs(detail["legacy_verdict_enabled"], True)
+                self.assertIs(detail["legacy_verdict_fallback_used"], used)
+        conflict = self.cli(repo, PASS_REVIEW, alias, "--require-structured-verdict")
+        self.assertEqual(conflict.returncode, 2)
+        self.assertIn("conflicts", conflict.stderr)
+
+    def test_historical_policy_survives_bound_approval(self):
+        key = "require_structured_verdict"
+        for policy in (None, False, True):
+            with self.subTest(policy=policy), tempfile.TemporaryDirectory() as tmp:
+                repo = Path(tmp) / "repo"
+                runner._init_temp_git_repo(repo)
+
+                def historical(*args):
+                    state = run_bootstrap._new_run(*args)
+                    state["policy"].pop("require_review_isolation")
+                    if policy is None:
+                        state["policy"].pop(key)
+                    return state
+
+                # Create each historical shape before the first signed audit binding.
+                with patch.object(orchestrator, "_new_run", historical):
+                    rc, state = runner.run_workflow(repo, dev_cmd=BUILD, test_cmd="true", protected_branches="main",
+                                                    review_cmd=PASS_REVIEW if policy else "echo PASS",
+                                                    require_structured_verdict=policy)
+                self.assertEqual(rc, runner.EXIT_CIRCUIT_BREAKER, state.get("error"))
+                rid = state["run_id"]
+                pending = state["policy"]["pending_approval"]
+                self.assertIs(pending["policy"].get(key), policy)
+                rc, conflict = runner.run_workflow(repo, resume_run_id=rid, require_structured_verdict=not policy)
+                self.assertEqual(rc, runner.EXIT_USAGE)
+                self.assertIn("mismatch", conflict["error"])
+                cid = pending["checkpoint_id"]
+                stream = io.StringIO(cid + "\n")
+                stream.isatty = lambda: True
+                with patch("sys.stdin", stream), patch("sys.stderr", io.StringIO()):
+                    rc, resumed = runner.run_workflow(repo, resume_run_id=rid, approve_checkpoint=cid)
+                self.assertEqual(rc, runner.EXIT_OK, resumed.get("error"))
+                with runner.StateStore(repo / ".neon-astra/state.db", read_only=True) as store:
+                    self.assertTrue(store.verify_audit_chain(rid))
+                    self.assertEqual(store.last_audit_detail(rid, "APPROVAL", "CHECKPOINT_CONSUMED"), pending)
+                    for saved in (store.load_run(rid)["policy"], store.last_audit_detail(rid, "GRAPH", "GRAPH_BOUND")):
+                        self.assertEqual(key in saved, policy is not None)
+                        self.assertIs(saved.get(key), policy)
+                        self.assertNotIn("require_review_isolation", saved)
 
     def test_module_boundaries(self):
         exports = {

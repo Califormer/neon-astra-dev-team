@@ -8,7 +8,7 @@ import sys
 import tempfile
 import unittest
 
-from test_helpers import setUpModule
+from test_helpers import PASS_REVIEW, setUpModule
 
 ROOT = Path(__file__).resolve().parents[1]
 GATE = ROOT / "examples/review_gate.py"
@@ -66,7 +66,8 @@ class ReviewGateTests(unittest.TestCase):
         rc, state = runner.run_workflow(
             self.repo, dev_cmd="echo ok >> shared.txt && git commit -qam build",
             test_cmd=commands["TEST"], lint_cmd=commands["LINT"], qa_cmd=commands["QA"],
-            review_cmd=f'cp "$NA_VERIFICATION_EVIDENCE_PATH" {shlex.quote(str(self.path))} && python3 -I {shlex.quote(str(GATE))}')
+            review_cmd=(f'test "$NA_VERIFICATION_EVIDENCE_PATH" = "{self.repo}/.neon-astra/verification-$NA_RUN_ID-TEST.json"'
+                        f' && python3 -I {shlex.quote(str(GATE))}'))
         self.assertEqual(rc, 0, state.get("error"))
         for stage, cmd in commands.items():
             path = self.repo / ".neon-astra" / f"verification-{state['run_id']}-{stage}.json"
@@ -75,12 +76,10 @@ class ReviewGateTests(unittest.TestCase):
             self.assertEqual(receipt, dict(stage=stage, base_sha=self.base, candidate_sha=state["promoted_sha"],
                                            run_id=state["run_id"], passed=True, exit_code=0,
                                            test_cmd_fingerprint=hashlib.sha256(cmd.encode()).hexdigest()))
-            if stage == "TEST":
-                self.assertEqual(path.read_bytes(), self.path.read_bytes())
 
     def test_failed_verification(self):
         rc, state = runner.run_workflow(self.repo, dev_cmd="echo ok >> shared.txt && git commit -qam build",
-                                        test_cmd="exit 7", review_cmd="echo PASS")
+                                        test_cmd="exit 7", review_cmd=PASS_REVIEW)
         self.assertEqual(rc, runner.EXIT_FAILED)
         path = self.repo / ".neon-astra" / f"verification-{state['run_id']}-TEST.json"
         receipt = json.loads(path.read_text())

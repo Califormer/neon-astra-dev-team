@@ -1,5 +1,7 @@
 """End-to-end reporting, human handoff and iteration budgets on a real WAL ledger."""
 
+from concurrent.futures import ThreadPoolExecutor
+import time
 import hashlib
 import html
 import json
@@ -15,9 +17,9 @@ import unittest
 from unittest.mock import patch
 
 if __package__:
-    from .test_helpers import require_local_git_config, setUpModule
+    from .test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 else:
-    from test_helpers import require_local_git_config, setUpModule
+    from test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -39,7 +41,7 @@ class TestStageThree(unittest.TestCase):
         self.db = self.repo / ".neon-astra/state.db"
         self.report_cmd = [sys.executable, str(SCRIPTS / "workflow_report.py")]
 
-    def workflow(self, *args, test="true", review="echo PASS", expected=runner.EXIT_OK):
+    def workflow(self, *args, test="true", review=PASS_REVIEW, expected=runner.EXIT_OK):
         proc = subprocess.run(
             [sys.executable, runner.__file__, "--repo", self.repo, "--dev-cmd", BUILD,
              "--test-cmd", test, "--review-cmd", review, *args],
@@ -196,13 +198,25 @@ class TestStageThree(unittest.TestCase):
             return cmd + ' --run-id "$NA_RUN_ID" >/dev/null'
 
         test = handoff(["pause"])
-        review = handoff(["take-over", "--owner", "Lin"]) + " && echo PASS"
+        released = self.root / "released"
+        review = f"while ! test -f {released}; do sleep 0.05; done; " + PASS_REVIEW
         paused = self.workflow(test=test, review=review, expected=runner.EXIT_FAILED)
         rid = paused["run_id"]
         self.assertIn("PAUSED", paused["error"])
         self.assertNotIn("REVIEW", [e["stage"] for e in self.snapshot(rid)["audit_log"]])
         self.report("resume", "--run-id", rid)
-        taken = self.workflow("--resume", rid, test=test, review=review, expected=runner.EXIT_FAILED)
+        with ThreadPoolExecutor(1) as pool:
+            future = pool.submit(self.workflow, "--resume", rid, test=test, review=review, expected=runner.EXIT_FAILED)
+            try:
+                deadline = time.monotonic() + 15
+                while not any(e["stage"] == "REVIEW" and e["event"] == "STEP_START"
+                              for e in self.snapshot(rid)["audit_log"]):
+                    self.assertLess(time.monotonic(), deadline)
+                    time.sleep(0.05)
+                self.report("take-over", "--run-id", rid, "--owner", "Lin")
+            finally:
+                released.touch()
+            taken = future.result()
         self.assertIn("HUMAN_TAKEOVER", taken["error"])
         self.assertNotIn("PROMOTE_INTENT", [e["event"] for e in self.snapshot(rid)["audit_log"]])
         self.assertEqual(runner._git_ref_sha(self.repo, "main"), self.base)

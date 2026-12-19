@@ -25,6 +25,7 @@ class ExecutionPolicy:
     shim: tuple[str, ...] = ()
     deadline: float | None = None
     protected: tuple[Path, ...] = ()
+    landlock: bool = False
 
 
 @dataclass(frozen=True)
@@ -95,10 +96,28 @@ class SandboxBackend:
             raise ValueError("unknown execution policy")
         with ExitStack() as resources:
             command, child_env, options = self.prepare(list(argv), env, Path(cwd), policy, resources)
+            if policy.landlock:
+                from .review_isolation import make_landlock_preexec
+                scratch = Path(resources.enter_context(tempfile.TemporaryDirectory(prefix="na-review-")))
+                rw_paths = [scratch, os.devnull]
+                if "user" in options:
+                    os.chown(scratch, options["user"], options["group"])
+                if policy.kind == "agent_inference":
+                    codex_home = Path(child_env.get("CODEX_HOME") or Path.home() / ".codex").expanduser()
+                    if codex_home.is_dir() and not codex_home.resolve().is_relative_to(Path(cwd).resolve()):
+                        rw_paths.append(codex_home)
+                else:
+                    home = scratch / "codex"
+                    home.mkdir()
+                    if "user" in options:
+                        os.chown(home, options["user"], options["group"])
+                    child_env["CODEX_HOME"] = str(home)
+                child_env.update(TMPDIR=str(scratch), GIT_OPTIONAL_LOCKS="0")
+                options["preexec_fn"] = make_landlock_preexec(rw_paths)
             if policy.deadline is not None and time.monotonic() >= policy.deadline:
                 raise TimeoutError("execution deadline exhausted")
             proc = subprocess.Popen([*policy.shim, *command], cwd=cwd, env=child_env,
-                                    start_new_session=True, stdin=subprocess.DEVNULL,
+                                    start_new_session=True, close_fds=True, stdin=subprocess.DEVNULL,
                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, **options)
             proc.sandbox_resources = resources.pop_all()
             return proc

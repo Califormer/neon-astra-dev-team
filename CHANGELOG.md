@@ -2,15 +2,22 @@
 
 English | [简体中文](CHANGELOG.zh-CN.md)
 
+## 5.1.1-rc.1 Release candidate · 2026-12-19
+
+- **Breaking (default policy)**: New runs now enforce structured 4-field JSON review verdicts by default (`require_structured_verdict = true`). Legacy plain-text Shell reviewers must pass `--no-require-structured-verdict` (or deprecated alias `--allow-legacy-verdict`, or `require_structured_verdict = false` in TOML; legacy regex path scheduled for removal in `v6.0.0`). Historical ledgers missing this field or with `false` keep legacy behavior on resume without silent backfill, and resume rejects policy conflicts.
+- **REVIEW isolation & dual-dimension telemetry**: Added `--require-review-isolation` (accepts only Bubblewrap or Docker read-only snapshots for Shell REVIEW; fails closed when unavailable), Linux Landlock ABI >= 3 partial content-write hardening (`landlock_partial`) for local/inference REVIEW while preserving authenticated `CODEX_HOME`, and post-run worktree + Git metadata snapshot verification (`st_mode`, `st_size`, `st_ino`, `st_mtime_ns`, `st_ctime_ns`, `.git/HEAD`, refs) that rejects detected mutations as `REVIEW_MUTATED_CANDIDATE`. Audit entries now record `runner_isolation` and `codex_sandbox_bypass` independently.
+- **Honest adapter scope & doc drift cleanup**: Officially supported adapters are **Shell** and **Codex CLI**; Claude Code and Gemini CLI are explicitly labeled **Experimental (fixture-only, unverified live)** across README, SKILL.md, CHANGELOG, and compatibility matrix. Updated `pyproject.toml` description to `"optional HMAC-chained audit logs"` and aligned `docs/validation/environment.md` to `5.1.1-rc.1` separating Shell (no account) from live Codex runs.
+- **Blinded seeded-defect AI review pilot**: Published a [6-pair (12-sample) blinded pilot](docs/validation/ai-review-benchmark/summary.md) on live `codex-cli 0.177.4` (`gpt-6.3-astra`) with `landlock_partial` and `codex_sandbox_bypass = false`: **6/6 defective blocked (TPR 100.0%, 95% CI [61.0%, 100.0%])**, **2/6 clean blocked (FPR 33.3%, 95% CI [9.7%, 70.0%])**, **0/12 protocol failures**.
+
 ## 5.1.0-rc.1 Release candidate · 2026-12-19
 
 - Built-in reviewers now request JSON. Use `--require-structured-verdict` to enforce it across resumes. Split run setup, workflow state, stage execution and rollback into separate modules.
 - Froze v5 CLI, TOML and formula contracts at schema 5.0. Choose `--builder-adapter` and `--reviewer-adapter` or the corresponding underscore keys. Legacy commands and fallback chains remain supported.
-- Added Claude Code terminal results and Gemini CLI headless responses. Both report unverified identity when available. Shell markers remain self-reported. Only pinned direct Codex sessions qualify for verified trust.
+- Added experimental (fixture-only, unverified live) Claude Code terminal result and Gemini CLI headless response parsers. Both report unverified identity when available. Shell markers remain self-reported. Only pinned direct Codex sessions qualify for verified trust.
 - Bound explicit adapter settings on resume. Keep the original formula and commands. Pending rollback can restore an owned target without the verification backend. Concurrent changes require operator review.
 - Fixed three live `codex-cli 0.177.4` integration bugs: removed `-s workspace-write` + `--approve-for-me` conflict, unwrapped npm `codex.js` to its native Linux ELF binary, and verified executables with sibling `codex-*` helpers in place instead of relocating to `/memfd`.
 - Added PyPI-safe `neon_astra` namespace packaging with console entry points (`neon-astra`, `neon-astra-report`, `neon-astra-gate`, `neon-astra-mount`) and `.github/workflows/publish.yml` (OIDC Trusted Publishing).
-- Published [validation evidence](docs/validation/README.md) including [live Codex multi-repo runs](docs/validation/codex-live-multi-repo/summary.md) (Python, Node.js, Go), a [live AI reviewer catching 3 real billing bugs](docs/validation/ai-review-real-bug/summary.md), and rollback/interrupted recovery drills.
+- Published [validation evidence](docs/validation/README.md) including [live Codex multi-repo runs](docs/validation/codex-live-multi-repo/summary.md) (Python, Node.js, Go), a [single-sample seeded billing defect pilot](docs/validation/ai-review-real-bug/summary.md), and rollback/interrupted recovery drills.
 
 ## 5.0.5-rc · 2026-12-19
 

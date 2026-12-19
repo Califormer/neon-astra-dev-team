@@ -5,7 +5,7 @@ import sys
 import tempfile
 import unittest
 
-from test_helpers import setUpModule
+from test_helpers import PASS_REVIEW, setUpModule
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -66,7 +66,7 @@ class AdapterContracts(unittest.TestCase):
             rc, first = runner.run_workflow(repo, **commands, review_cmd="echo BLOCKED")
             self.assertEqual(rc, runner.EXIT_FAILED)
             rc, final = runner.run_workflow(repo, **commands, resume_run_id=first["run_id"],
-                                            review_cmd='test -f "$NA_VERIFICATION_EVIDENCE_PATH" && echo PASS')
+                                            review_cmd='test -f "$NA_VERIFICATION_EVIDENCE_PATH" && ' + PASS_REVIEW)
             self.assertEqual(rc, 0, final.get("error"))
             self.assertEqual(final["promoted_sha"], first["candidate_sha"])
             self.assertEqual(final["resumed_count"], 1)

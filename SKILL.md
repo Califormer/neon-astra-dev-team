@@ -2,9 +2,9 @@
 name: neon-astra-dev-team
 description: Pair Gemini 4 Neon (High) with local Codex CLI GPT-6.3 Astra for multi-model design, parallel Git worktrees, independent review and up to three optimization rounds. Use for Neon + Astra workflows or Architect/Dev/Reviewer routing. Exclude single-file edits, pure Q&A, standalone prompt rewriting and single-session Astra guardrails.
 ---
-# Neon + Astra Dev Team (v5.1.0-rc.1)
+# Neon + Astra Dev Team (v5.1.1-rc.1)
 
-In v5.1.0-rc.1, `scripts/workflow_runner.py` uses `na_core` for repository locking, SQLite WAL checkpoints, budgets and Git recovery. Neon runs in this Gemini session; Astra runs via local Codex CLI. Reserve approval for the operator. Same-user execution cannot enforce that separation.
+In v5.1.1-rc.1, `scripts/workflow_runner.py` uses `na_core` for repository locking, SQLite WAL checkpoints, budgets and Git recovery. Neon runs in this Gemini session; Astra runs via local Codex CLI. Reserve approval for the operator. Same-user execution cannot enforce that separation.
 
 ## Run the workflow
 
@@ -13,11 +13,11 @@ Choose `--builder-adapter` and `--reviewer-adapter` independently, or set `build
 | Adapter | Review evidence on stdout | Identity and trust |
 | --- | --- | --- |
 | `codex` | Last completed assistant message in direct exec JSONL | Verified only with matching operator pins and a valid session |
-| `claude` | Successful terminal Claude Code result | Reported model and session when present, unverified |
-| `gemini` | Headless response or final assistant deltas followed by success | Optional init markers, unverified. Missing fields stay unknown |
+| `claude` *(Experimental, fixture-only)* | Successful terminal Claude Code result | Reported model and session when present, unverified live |
+| `gemini` *(Experimental, fixture-only)* | Headless response or final assistant deltas followed by success | Optional init markers, unverified live. Missing fields stay unknown |
 | `shell` | Command verdict, including structured JSON | Self-reported markers or none |
 
-Built-in reviewers request a JSON object in the final assistant message. Shell reviewers can write it to stdout. Use raw JSON or a `json` code fence. Enable `--require-structured-verdict` or set `require_structured_verdict = true` in TOML to require all four fields. Otherwise legacy text such as `PASS` still works. Resume inherits the saved setting and rejects changes.
+Built-in reviewers request a JSON object in the final assistant message. Shell reviewers can write it to stdout. Use raw JSON or a `json` code fence. New runs require all four fields by default. Use `--no-require-structured-verdict` (or deprecated `--allow-legacy-verdict`, or `require_structured_verdict = false` in TOML) only for legacy plain-text Shell reviewers. Resume preserves the saved setting (including legacy behavior for older ledgers without this field) and rejects changes. Use `--require-review-isolation` to block REVIEW unless Bubblewrap or Docker runs it; local/inference REVIEW uses Linux Landlock partial write hardening when available plus a post-run metadata check and records `runner_isolation` and `codex_sandbox_bypass` independently.
 
 ```json
 {"verdict":"PASS","reason_codes":[],"findings":[],"summary":"Checks passed"}
@@ -38,7 +38,7 @@ The v5 CLI, config and formula contract keeps schema 5.0. Resume with identical 
 
 Generate `neon-astra.toml` with `workflow_runner.py init [--output PATH] [--force]`. Review it before explicitly passing `--config PATH`. Run `--doctor --json` with the intended repo, database and anchor paths. Keep storage local. Only pass `--allow-network-fs` when accepting the recorded locking risk.
 
-Use `--sandbox-backend auto --require-sandbox` for mandatory verification isolation. Inspect `policy.sandbox_posture` before trusting a run. Bubblewrap and Docker cover LINT, TEST, QA and deploy checks. Shell BUILD and REVIEW remain local. Resume checks the pinned backend before further work and allows pending rollback recovery.
+Use `--sandbox-backend auto --require-sandbox` for mandatory verification isolation. Inspect `policy.sandbox_posture` before trusting a run. Bubblewrap and Docker cover LINT, TEST, QA, deploy checks and Shell REVIEW; Shell BUILD remains local. Resume checks the pinned backend before further work and allows pending rollback recovery.
 
 Run `workflow_report.py backup --db DB --output SNAPSHOT --verify` with the original HMAC key file when applicable. Add `--anchor-path PATH --anchor-output COPY` for coordinated external anchors. Preserve each verified pair separately from live state.
 

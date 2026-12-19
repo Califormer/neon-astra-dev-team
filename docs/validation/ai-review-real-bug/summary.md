@@ -1,8 +1,8 @@
-# Live AI reviewer catching a real bug
+# Live AI reviewer catching a seeded billing defect (single-sample gate check)
 
 English | [简体中文](summary.zh-CN.md)
 
-Run `dc1f333e` exercises a live read-only `codex exec` reviewer (`codex-cli 0.177.4`, `gpt-6.3-astra`) under `--require-structured-verdict` against a candidate change whose unit tests pass.
+Run `dc1f333e` (a single-sample seeded-defect pilot; see the 12-sample blinded benchmark in [../ai-review-benchmark/summary.md](../ai-review-benchmark/summary.md) for TPR/FPR metrics) exercises a live read-only `codex exec` reviewer (`codex-cli 0.177.4`, `gpt-6.3-astra`) under `--require-structured-verdict` against a candidate change whose unit tests pass.
 
 ## Scenario
 

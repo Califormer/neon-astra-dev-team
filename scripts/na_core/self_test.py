@@ -95,7 +95,7 @@ def _check_execution(base, dev_cmd, simple_rev, results) -> None:
     r9 = base / "repo9"
     _init_temp_git_repo(r9)
     detach_dev = 'python3 -c \'import pathlib, subprocess; subprocess.run(["git","checkout","--detach"],check=True); pathlib.Path("det.txt").write_text("ok\\n"); subprocess.run(["git","add","det.txt"],check=True); subprocess.run(["git","commit","-m","det"],check=True)\''
-    rc9, _ = run_workflow(r9, modules=["m1"], dev_cmd=detach_dev, test_cmd="git diff --exit-code", review_cmd="test -f det.txt && echo PASS")
+    rc9, _ = run_workflow(r9, modules=["m1"], dev_cmd=detach_dev, test_cmd="git diff --exit-code", review_cmd="test -f det.txt && " + simple_rev)
     results.append({"case": "detached_head_build_integrated_by_sha", "passed": rc9 == EXIT_OK and (r9 / "det.txt").is_file()})
 
     # 10. Module slug collision rejected upfront
@@ -233,8 +233,8 @@ def run_self_test() -> dict[str, Any]:
             'subprocess.run(["git","commit","-m",f"feat: {m}"],check=True); '
             'print(json.dumps({"usage": {"input_tokens": 800, "output_tokens": 400}}))\''
         )
-        ok_rev = "test -f auth.txt && test -f billing.txt && echo 'Verdict: PASS'"
-        simple_rev = "echo 'Verdict: PASS'"
+        simple_rev = """echo '{"verdict":"PASS","reason_codes":[],"findings":[],"summary":"ok"}'"""
+        ok_rev = "test -f auth.txt && test -f billing.txt && " + simple_rev
 
         _check_integration(base, dev_cmd, simple_rev, results, ok_rev)
         _check_execution(base, dev_cmd, simple_rev, results)

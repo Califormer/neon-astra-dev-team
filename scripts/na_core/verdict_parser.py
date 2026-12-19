@@ -23,11 +23,12 @@ def evaluate_stream(stdout: str, stats: dict, require_structured_verdict: bool =
         return False, "required structured JSON verdict missing or invalid"
     approval = stats.get("last_agent_message_approve" if assistant else "approve")
     if approval:
+        stats["legacy_fallback_used"] = True
         return True, str(approval)
     return False, "missing affirmative review verdict (PASS/APPROVED/LGTM/CONVERGED)"
 
 
-def _evaluate_review_verdict(stdout: str, stderr: str, require_structured_verdict: bool = False) -> tuple[bool, str]:
+def _evaluate_review_verdict(stdout: str, stderr: str, require_structured_verdict: bool = False, *, telemetry=None) -> tuple[bool, str]:
     stats, diagnostics = {}, {}
     try:
         if stderr:
@@ -43,4 +44,7 @@ def _evaluate_review_verdict(stdout: str, stderr: str, require_structured_verdic
         return False, f"malformed JSON verdict payload: {exc}"
     diagnostics.pop("approve", None)
     _merge_acc(stats, diagnostics)
-    return evaluate_stream(stdout, stats, require_structured_verdict)
+    result = evaluate_stream(stdout, stats, require_structured_verdict)
+    if telemetry is not None:
+        telemetry["legacy_fallback_used"] = bool(stats.get("legacy_fallback_used"))
+    return result

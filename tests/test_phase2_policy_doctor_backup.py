@@ -13,9 +13,9 @@ from threading import Event
 from unittest.mock import patch
 
 if __package__:
-    from .test_helpers import setUpModule
+    from .test_helpers import PASS_REVIEW, setUpModule
 else:
-    from test_helpers import setUpModule
+    from test_helpers import PASS_REVIEW, setUpModule
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -43,7 +43,7 @@ class PhaseTwo(unittest.TestCase):
 
     def workflow(self, **options):
         return runner.run_workflow(self.repo, db_path=self.db, dev_cmd="exit 1", test_cmd="true",
-                                   review_cmd="echo PASS", **options)
+                                   review_cmd=PASS_REVIEW, **options)
 
     def test_starter(self):
         self.cli("init")

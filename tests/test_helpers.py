@@ -37,3 +37,7 @@ class GitProbeTests(unittest.TestCase):
 
 def setUpModule():
     unittest.enterModuleContext(patch.dict(os.environ, hermetic_git_env(os.environ), clear=True))
+
+
+PASS_JSON = '{"verdict":"PASS","reason_codes":[],"findings":[],"summary":"ok"}'
+PASS_REVIEW = f"echo '{PASS_JSON}'"

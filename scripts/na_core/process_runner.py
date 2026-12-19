@@ -455,7 +455,7 @@ def _run_cmd_with_timeout(
     use_subreaper: bool = False,
     decode_errors: str = "replace",
     proc_registry: _ActiveProcRegistry | None = None,
-    backend=None, kind="local_cmd", binary_sha256=None, protected=(),
+    backend=None, kind="local_cmd", binary_sha256=None, protected=(), landlock=False,
 ) -> tuple[int, str, str, bool, int]:
     """Run subprocess in its own process group with unbuffered raw os.read streaming, unbounded JSON usage/verdict scan, and full subtree kill."""
     if proc_registry is not None and proc_registry.is_cancelled():
@@ -472,10 +472,10 @@ def _run_cmd_with_timeout(
         raise ValueError("adapter changed the authorized environment or pinned command")
     env.update(plan.env)
     shim = tuple(_SUBREAPER_CMD) if use_subreaper and sys.platform == "linux" else ()
-    policy = ExecutionPolicy(kind, binary_sha256, shim, start + timeout_sec, protected)
+    policy = ExecutionPolicy(kind, binary_sha256, shim, start + timeout_sec, protected, landlock)
     try:
         proc = (backend or LocalWorktreeBackend()).spawn(plan.argv, env, cwd, policy)
-    except OSError as exc:
+    except (OSError, subprocess.SubprocessError) as exc:
         if stream_stats is not None:
             stream_stats.update(stdout_sha256=hashlib.sha256().hexdigest(), launch_error=True)
         return 126, "", f"failed to launch command: {exc}", False, int((time.monotonic() - start) * 1000)

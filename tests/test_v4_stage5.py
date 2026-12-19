@@ -7,9 +7,9 @@ import tempfile
 import unittest
 
 if __package__:
-    from .test_helpers import require_local_git_config, setUpModule
+    from .test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 else:
-    from test_helpers import require_local_git_config, setUpModule
+    from test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from threading import Barrier
@@ -47,7 +47,7 @@ class TestStageFive(unittest.TestCase):
     def workflow(self, *args, expected=0):
         return json.loads(self.cli(
             "workflow_runner.py", "--repo", self.repo, "--dev-cmd", BUILD,
-            "--test-cmd", "true", "--review-cmd", "echo PASS", *args, expected=expected,
+            "--test-cmd", "true", "--review-cmd", PASS_REVIEW, *args, expected=expected,
         ))
 
     def events(self, state, event):
@@ -181,7 +181,7 @@ echo '{"usage":{"total_tokens":17}}'
 exit 7"""
         args = ("--dev-cmd", build, "--fallback-dev-cmd",
                 'test -z "$(git status --porcelain)" && grep -qx line1 shared.txt && ' + BUILD,
-                "--review-cmd", """echo '{"type":"turn.failed"}' && exit 9""", "--fallback-review-cmd", "grep -qx built shared.txt && echo PASS")
+                "--review-cmd", """echo '{"type":"turn.failed"}' && exit 9""", "--fallback-review-cmd", "grep -qx built shared.txt && " + PASS_REVIEW)
         failed = self.workflow(*args, "--test-cmd", "false", expected=1)
         state = self.workflow(*args, "--resume", failed["run_id"])
         self.assertEqual(state["status"], "DONE")
@@ -192,7 +192,7 @@ exit 7"""
 
     def test_failover_timeouts_and_toml(self):
         settings = self.root / "settings.toml"
-        settings.write_text(f'sync_main = true\nfallback_dev_cmd = "{BUILD}"\nfallback_review_cmd = "echo PASS"\n')
+        settings.write_text(f'sync_main = true\nfallback_dev_cmd = "{BUILD}"\nfallback_review_cmd = {json.dumps(PASS_REVIEW)}\n')
         self.assertTrue(config.load_config(settings)["sync_main"])
         state = self.workflow("--config", settings, "--step-timeout-seconds", "1",
                               "--dev-cmd", "sleep 10", "--review-cmd", "sleep 10")
@@ -202,10 +202,10 @@ exit 7"""
         for command in (
             "echo BLOCKED", "echo BLOCKED && exit 1",
             """echo '{"type":"turn.failed"}' && echo '{"verdict":"BLOCKED"}' >&2 && exit 2""",
-            "touch extra && exit 1",
+            "chmod 600 shared.txt && exit 1",
         ):
             with self.subTest(command=command):
-                state = self.workflow("--review-cmd", command, "--fallback-review-cmd", "echo PASS", expected=1)
+                state = self.workflow("--review-cmd", command, "--fallback-review-cmd", PASS_REVIEW, expected=1)
                 self.assertEqual(self.events(state, "STAGE_FAILOVER"), [])
                 self.assertEqual(git_cas._git_ref_sha(self.repo, "HEAD"), self.base)
 

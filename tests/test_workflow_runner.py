@@ -13,9 +13,9 @@ import time
 import unittest
 
 if __package__:
-    from .test_helpers import require_local_git_config, setUpModule
+    from .test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 else:
-    from test_helpers import require_local_git_config, setUpModule
+    from test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 from typing import Any
 from pathlib import Path
 
@@ -93,7 +93,7 @@ class TestWorkflowRunner(unittest.TestCase):
             subprocess.run(["git", "add", "custom.db-journal"], cwd=repo, check=True, stdout=subprocess.DEVNULL)
             subprocess.run(["git", "commit", "-m", "track journal"], cwd=repo, check=True, stdout=subprocess.DEVNULL)
             rc_j, st_j = workflow_runner.run_workflow(
-                repo, modules=["m1"], dev_cmd="true", test_cmd="git diff --exit-code", review_cmd="echo PASS", db_path=repo / "custom.db"
+                repo, modules=["m1"], dev_cmd="true", test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW, db_path=repo / "custom.db"
             )
             self.assertEqual(rc_j, workflow_runner.EXIT_USAGE, msg=st_j)
             self.assertTrue(jfile.is_file(), "tracked custom.db-journal must remain untouched")
@@ -102,7 +102,7 @@ class TestWorkflowRunner(unittest.TestCase):
             repo2 = base / "repo_insp"
             workflow_runner._init_temp_git_repo(repo2)
             dev_cmd = [sys.executable, "-c", "from pathlib import Path; import subprocess; Path('f.txt').write_text('1\\n'); subprocess.run(['git','add','.'], check=True); subprocess.run(['git','commit','-m','c'], check=True)"]
-            rc_ok, st_ok = workflow_runner.run_workflow(repo2, modules=["m1"], dev_cmd=dev_cmd, test_cmd="git diff --exit-code", review_cmd="echo PASS")
+            rc_ok, st_ok = workflow_runner.run_workflow(repo2, modules=["m1"], dev_cmd=dev_cmd, test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW)
             self.assertEqual(rc_ok, workflow_runner.EXIT_OK, msg=st_ok)
             db2 = repo2 / ".neon-astra" / "state.db"
             self.assertFalse(Path(f"{db2}-wal").exists())
@@ -143,7 +143,7 @@ class TestWorkflowRunner(unittest.TestCase):
                 "subprocess.run(['git','commit','-m','tamper'], check=True)",
             ]
             rc, st = workflow_runner.run_workflow(
-                repo, modules=["m1"], design_cmd=design_cmd, dev_cmd=bad_dev, test_cmd="git diff --exit-code", review_cmd="echo PASS"
+                repo, modules=["m1"], design_cmd=design_cmd, dev_cmd=bad_dev, test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW
             )
             self.assertEqual(rc, workflow_runner.EXIT_FAILED, msg=st)
             self.assertIn("DESIGN.md", st.get("error", ""))
@@ -162,7 +162,7 @@ class TestWorkflowRunner(unittest.TestCase):
                 "-c",
                 'import json; print(json.dumps({"type":"item.completed","item":{"type":"agent_message","text":"Verdict: PASS"}}))',
             ]
-            rc, st = workflow_runner.run_workflow(repo, dev_cmd=dev_ok, test_cmd="git diff --exit-code", review_cmd=codex_pass)
+            rc, st = workflow_runner.run_workflow(repo, dev_cmd=dev_ok, test_cmd="git diff --exit-code", review_cmd=codex_pass, require_structured_verdict=False)
             self.assertEqual(rc, workflow_runner.EXIT_OK, msg=st)
             self.assertEqual(st["status"], "DONE")
 
@@ -185,7 +185,7 @@ class TestWorkflowRunner(unittest.TestCase):
             rc_s, st_s = workflow_runner.run_workflow(
                 r3,
                 dev_cmd=dev_ok,
-                test_cmd="git diff --exit-code", review_cmd=[sys.executable, "-c", 'print("Test status: PASS\\nReview incomplete")'],
+                test_cmd="git diff --exit-code", require_structured_verdict=False, review_cmd=[sys.executable, "-c", 'print("Test status: PASS\\nReview incomplete")'],
             )
             self.assertEqual(rc_s, workflow_runner.EXIT_FAILED, msg=st_s)
             self.assertIn("missing affirmative", st_s["error"])
@@ -236,7 +236,7 @@ class TestWorkflowRunner(unittest.TestCase):
                 repo,
                 db_path=repo / ":state.db",
                 dev_cmd="echo a >> src/app.py && git add . && git commit -m a",
-                test_cmd="git diff --exit-code", review_cmd="echo PASS",
+                test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc1, workflow_runner.EXIT_USAGE, msg=st1)
             self.assertTrue((repo / ":state.db-journal").exists())
@@ -245,7 +245,7 @@ class TestWorkflowRunner(unittest.TestCase):
                 repo,
                 db_path=repo / ":(db).sqlite",
                 dev_cmd="echo a >> src/app.py && git add . && git commit -m a",
-                test_cmd="git diff --exit-code", review_cmd="echo PASS",
+                test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc2, workflow_runner.EXIT_OK, msg=st2)
 
@@ -256,7 +256,7 @@ class TestWorkflowRunner(unittest.TestCase):
                 repo,
                 db_path=repo / "orphan.db",
                 dev_cmd="echo a >> src/app.py && git add . && git commit -m a",
-                test_cmd="git diff --exit-code", review_cmd="echo PASS",
+                test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc3, workflow_runner.EXIT_USAGE, msg=st3)
             self.assertEqual(orphan_j.read_text(encoding="utf-8"), "keep-me\n")
@@ -281,7 +281,7 @@ class TestWorkflowRunner(unittest.TestCase):
             conn.execute("UPDATE runs SET policy_json=? WHERE run_id=?", (workflow_runner.json.dumps(pol), rid))
             conn.commit()
             conn.close()
-            rc_rg, st_rg = workflow_runner.run_workflow(repo_c, db_path=db_c, resume_run_id=rid, test_cmd="git diff --exit-code", review_cmd="echo PASS")
+            rc_rg, st_rg = workflow_runner.run_workflow(repo_c, db_path=db_c, resume_run_id=rid, test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW)
             self.assertEqual(rc_rg, workflow_runner.EXIT_USAGE, msg=st_rg)
 
             conn = _sq.connect(str(db_c))
@@ -290,7 +290,7 @@ class TestWorkflowRunner(unittest.TestCase):
             conn.execute("UPDATE runs SET policy_json=?, query=? WHERE run_id=?", (workflow_runner.json.dumps(pol), b"\x00\x01", rid))
             conn.commit()
             conn.close()
-            rc_cor, st_cor = workflow_runner.run_workflow(repo_c, db_path=db_c, resume_run_id=rid, test_cmd="git diff --exit-code", review_cmd="echo PASS", deploy_check_cmd="echo ok")
+            rc_cor, st_cor = workflow_runner.run_workflow(repo_c, db_path=db_c, resume_run_id=rid, test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW, deploy_check_cmd="echo ok")
             self.assertEqual(rc_cor, workflow_runner.EXIT_USAGE, msg=st_cor)
 
             # P1-05: Read-only inspect with -wal present and -shm absent must not create -shm in source dir
@@ -318,7 +318,7 @@ class TestWorkflowRunner(unittest.TestCase):
             workflow_runner._init_temp_git_repo(repo)
             des_cmd = "printf 'spec-v1' > DESIGN.md && git add DESIGN.md && git commit -m design"
             sym_dev = "rm DESIGN.md && ln -s 'spec-v1' DESIGN.md && git add DESIGN.md && git commit -m symlink_swap"
-            rc_sym, st_sym = workflow_runner.run_workflow(repo, design_cmd=des_cmd, dev_cmd=sym_dev, test_cmd="git diff --exit-code", review_cmd="echo PASS")
+            rc_sym, st_sym = workflow_runner.run_workflow(repo, design_cmd=des_cmd, dev_cmd=sym_dev, test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW)
             self.assertEqual(rc_sym, workflow_runner.EXIT_FAILED, msg=st_sym)
             self.assertIn("DESIGN.md", st_sym["error"])
 
@@ -326,7 +326,7 @@ class TestWorkflowRunner(unittest.TestCase):
             repo_p = Path(tmp) / "repo_pin"
             workflow_runner._init_temp_git_repo(repo_p)
             fail_des = "printf 'draft' > DESIGN.md && git add DESIGN.md && git commit -m draft && exit 1"
-            rc_p, st_p = workflow_runner.run_workflow(repo_p, design_cmd=fail_des, dev_cmd="echo a", test_cmd="git diff --exit-code", review_cmd="echo PASS")
+            rc_p, st_p = workflow_runner.run_workflow(repo_p, design_cmd=fail_des, dev_cmd="echo a", test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW)
             self.assertEqual(rc_p, workflow_runner.EXIT_FAILED)
             pin_ref = f"refs/neon-astra/design/{st_p['run_id']}"
             rc_ref, out_ref, _ = workflow_runner._git(repo_p, ["rev-parse", "--verify", "-q", pin_ref], check=False)
@@ -374,20 +374,20 @@ class TestWorkflowRunner(unittest.TestCase):
             repo_d = Path(tmp) / "repo_drop"
             workflow_runner._init_temp_git_repo(repo_d)
             db_d = repo_d / ".neon-astra" / "state.db"
-            rc_d, st_d = workflow_runner.run_workflow(repo_d, db_path=db_d, dev_cmd="echo a > a.txt && git add a.txt && git commit -m a && exit 1", test_cmd="git diff --exit-code", review_cmd="echo PASS")
+            rc_d, st_d = workflow_runner.run_workflow(repo_d, db_path=db_d, dev_cmd="echo a > a.txt && git add a.txt && git commit -m a && exit 1", test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW)
             self.assertEqual(rc_d, workflow_runner.EXIT_FAILED)
             conn = sqlite3.connect(str(db_d))
             conn.execute("DROP TABLE audit_events")
             conn.commit()
             conn.close()
-            rc_dr, st_dr = workflow_runner.run_workflow(repo_d, db_path=db_d, resume_run_id=st_d["run_id"], dev_cmd="echo a", test_cmd="git diff --exit-code", review_cmd="echo PASS")
+            rc_dr, st_dr = workflow_runner.run_workflow(repo_d, db_path=db_d, resume_run_id=st_d["run_id"], dev_cmd="echo a", test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW)
             self.assertEqual(rc_dr, workflow_runner.EXIT_USAGE, msg=st_dr)
 
             # P1-04: null policy.original_limits must fail hydration
             repo_ol = Path(tmp) / "repo_ol"
             workflow_runner._init_temp_git_repo(repo_ol)
             db_ol = repo_ol / ".neon-astra" / "state.db"
-            rc_ol, st_ol = workflow_runner.run_workflow(repo_ol, db_path=db_ol, dev_cmd="echo ok > ok.txt && git add ok.txt && git commit -m ok", test_cmd="git diff --exit-code", review_cmd="echo PASS")
+            rc_ol, st_ol = workflow_runner.run_workflow(repo_ol, db_path=db_ol, dev_cmd="echo ok > ok.txt && git add ok.txt && git commit -m ok", test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW)
             self.assertEqual(rc_ol, workflow_runner.EXIT_OK)
             conn = sqlite3.connect(str(db_ol))
             row = conn.execute("SELECT policy_json FROM runs WHERE run_id = ?", (st_ol["run_id"],)).fetchone()
@@ -404,7 +404,7 @@ class TestWorkflowRunner(unittest.TestCase):
             repo_s = Path(tmp) / "repo_shm"
             workflow_runner._init_temp_git_repo(repo_s)
             db_s = repo_s / ".neon-astra" / "state.db"
-            rc_s, st_s = workflow_runner.run_workflow(repo_s, db_path=db_s, dev_cmd="echo s > s.txt && git add s.txt && git commit -m s", test_cmd="git diff --exit-code", review_cmd="echo PASS")
+            rc_s, st_s = workflow_runner.run_workflow(repo_s, db_path=db_s, dev_cmd="echo s > s.txt && git add s.txt && git commit -m s", test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW)
             self.assertEqual(rc_s, workflow_runner.EXIT_OK)
             wal_s = Path(f"{db_s}-wal")
             shm_s = Path(f"{db_s}-shm")
@@ -473,7 +473,7 @@ class TestWorkflowRunner(unittest.TestCase):
                     repo3,
                     query="x",
                     dev_cmd="echo x > x && git add x && git commit -qm x",
-                    test_cmd="git diff --exit-code", review_cmd="echo PASS",
+                    test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW,
                     max_cost_usd=0.1,
                 )
             finally:
@@ -513,7 +513,7 @@ class TestWorkflowRunner(unittest.TestCase):
                     repo4,
                     design_cmd=dcmd,
                     dev_cmd="echo x > x && git add x && git commit -qm x",
-                    test_cmd="git diff --exit-code", review_cmd="echo PASS",
+                    test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW,
                     max_tokens=10,
                 )
             self.assertTrue(injected)
@@ -524,7 +524,7 @@ class TestWorkflowRunner(unittest.TestCase):
                 resume_run_id=st4a["run_id"],
                 design_cmd=dcmd,
                 dev_cmd="echo x > x && git add x && git commit -qm x",
-                test_cmd="git diff --exit-code", review_cmd="echo PASS",
+                test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc4b, workflow_runner.EXIT_CIRCUIT_BREAKER, msg=st4b)
             self.assertEqual(st4b["usage"]["tokens"], 12)
@@ -575,7 +575,7 @@ class TestWorkflowRunner(unittest.TestCase):
                 rc3, st3 = workflow_runner.run_workflow(
                     repo3,
                     dev_cmd="""echo x > x.txt && git add x.txt && git commit -qm x && echo '{"usage":{"total_tokens":8}}'""",
-                    test_cmd="git diff --exit-code", review_cmd="echo PASS",
+                    test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW,
                     max_tokens=10,
                 )
             finally:
@@ -608,7 +608,7 @@ class TestWorkflowRunner(unittest.TestCase):
                     repo5,
                     query="check discovery interrupt",
                     dev_cmd="echo a > a.txt && git add a.txt && git commit -qm a",
-                    test_cmd="git diff --exit-code", review_cmd="echo PASS",
+                    test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW,
                 )
             finally:
                 os.environ["PATH"] = old_path
@@ -631,7 +631,7 @@ class TestWorkflowRunner(unittest.TestCase):
                 repo6,
                 design_cmd="echo d > DESIGN.md && echo evil > app.py && git add DESIGN.md app.py && git commit -qm bad_design",
                 dev_cmd="echo a > a.txt && git add a.txt && git commit -qm a",
-                test_cmd="git diff --exit-code", review_cmd="echo PASS",
+                test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc6, workflow_runner.EXIT_FAILED, msg=st6)
             self.assertIn("DESIGN.md", st6.get("error", ""), msg=st6)
@@ -674,7 +674,7 @@ class TestWorkflowRunner(unittest.TestCase):
                 repo3,
                 design_cmd="echo d > DESIGN.md && echo bad > app.py && git add DESIGN.md app.py && git commit -qm bad_design",
                 dev_cmd="echo a > a.txt && git add a.txt && git commit -qm a",
-                test_cmd="git diff --exit-code", review_cmd="echo PASS",
+                test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc3, workflow_runner.EXIT_FAILED, msg=st3)
             pin_check = subprocess.run(
@@ -718,7 +718,7 @@ class TestWorkflowRunner(unittest.TestCase):
                     "git rm -q src/app.py && echo d > DESIGN.md && git add DESIGN.md && git commit -qm design"
                 ),
                 dev_cmd="echo a > a.txt && git add a.txt && git commit -qm a",
-                test_cmd="git diff --exit-code", review_cmd="echo PASS",
+                test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc_rev, workflow_runner.EXIT_FAILED, msg=st_rev)
 
@@ -729,7 +729,7 @@ class TestWorkflowRunner(unittest.TestCase):
                 repo3,
                 design_cmd="ln -s /etc/passwd DESIGN.md && git add DESIGN.md && git commit -qm sym && exit 1",
                 dev_cmd="echo a > a.txt && git add a.txt && git commit -qm a",
-                test_cmd="git diff --exit-code", review_cmd="echo PASS",
+                test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc_sym, workflow_runner.EXIT_FAILED, msg=st_sym)
             pin_sym = subprocess.run(
@@ -759,7 +759,7 @@ class TestWorkflowRunner(unittest.TestCase):
                     "--dev-cmd",
                     "echo a > a.txt && git add a.txt && git commit -qm a",
                     "--test-cmd", "git diff --exit-code", "--review-cmd",
-                    "echo PASS",
+                    PASS_REVIEW,
                     "--deploy-check-cmd",
                     deploy_cmd,
                     "--max-tokens",
@@ -918,7 +918,7 @@ class TestWorkflowRunner(unittest.TestCase):
                 "Path('app.py').write_text('x = 2\\n', encoding='utf-8')\" "
                 "&& git add app.py && git commit -m 'feat'"
             )
-            review_cmd = "python3 -c \"print('VERDICT: APPROVE')\""
+            review_cmd = PASS_REVIEW
 
             proc = subprocess.run(
                 [
@@ -979,7 +979,7 @@ class TestWorkflowRunner(unittest.TestCase):
 
             # Dir -> file on promote, then file -> dir on rollback (deploy check fails)
             build_cmd = "git mv bin/tool/run bin/tmp && rmdir bin/tool && git mv bin/tmp bin/tool && git commit -qm flatten"
-            review_cmd = "python3 -c \"print('VERDICT: APPROVE')\""
+            review_cmd = PASS_REVIEW
             proc = subprocess.run(
                 [
                     sys.executable, str(Path(workflow_runner.__file__)),
@@ -1038,7 +1038,7 @@ class TestWorkflowRunner(unittest.TestCase):
             orig_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=repo, text=True).strip()
 
             build_cmd = "rm bin/tool && mkdir -p bin/tool && echo 'echo v3' > bin/tool/run && git add -A && git commit -qm replace_symlink"
-            review_cmd = "python3 -c \"print('VERDICT: APPROVE')\""
+            review_cmd = PASS_REVIEW
             proc = subprocess.run(
                 [
                     sys.executable, str(Path(workflow_runner.__file__)),

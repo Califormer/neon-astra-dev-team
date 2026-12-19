@@ -86,6 +86,7 @@ class _RunInputs:
     codex_review_prompt: str | None
     limits: dict[str, int | float]
     require_structured_verdict: bool | None = None
+    require_review_isolation: bool | None = None
 
 
 def _ledger_paths(repo: Path, db_path: Path | None) -> tuple[Path, set[str]]:
@@ -145,11 +146,13 @@ def _validate_resume_identity(
     pol = loaded.get("policy")
     if not isinstance(pol, dict):
         raise _InvalidRun("corrupted ledger: policy must be an object")
-    structured = pol.get("require_structured_verdict", False)
-    if not isinstance(structured, bool):
-        raise _InvalidRun("corrupted ledger: require_structured_verdict must be boolean")
-    if inputs.require_structured_verdict is not None and inputs.require_structured_verdict != structured:
-        raise _InvalidRun("resume mismatch: --require-structured-verdict changed")
+    for key in ("require_structured_verdict", "require_review_isolation"):
+        pinned = pol.get(key, False)
+        if not isinstance(pinned, bool):
+            raise _InvalidRun(f"corrupted ledger: {key} must be boolean")
+        requested = getattr(inputs, key)
+        if requested is not None and requested != pinned:
+            raise _InvalidRun(f"resume mismatch: --{key.replace('_', '-')} changed")
     persisted_allow_noop = pol.get("allow_noop_stages")
     persisted_req_review = pol.get("require_review")
     req_gates = pol.get("required_gates")
@@ -311,7 +314,8 @@ def _new_run(
             **contract_policy,
             "original_limits": dict(limits),
             "allow_noop_stages": bool(allow_noop_stages),
-            "require_structured_verdict": bool(inputs.require_structured_verdict),
+            "require_structured_verdict": inputs.require_structured_verdict is not False,
+            "require_review_isolation": bool(inputs.require_review_isolation),
             "require_review": not allow_noop_stages,
             "repo_b64": encode_os_str(str(repo)),
             "repo_common_dir": str(common_dir),
@@ -433,7 +437,7 @@ def _adapter_digest(cfg):
 def _resolve_sandbox(cfg, policy):
     pinned = policy.get("sandbox") if cfg.resume_run_id else None
     required = cfg.require_sandbox or policy.get("require_sandbox", False)
-    requested = cfg.sandbox_backend or ("auto" if required else "local")
+    requested = cfg.sandbox_backend or ("auto" if required or cfg.require_review_isolation else "local")
     image, user = cfg.docker_image, cfg.sandbox_user
     if pinned is not None:
         if not isinstance(pinned, list) or len(pinned) != 3:

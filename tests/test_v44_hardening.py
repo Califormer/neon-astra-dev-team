@@ -21,9 +21,9 @@ import tempfile
 import unittest
 
 if __package__:
-    from .test_helpers import require_local_git_config, setUpModule
+    from .test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 else:
-    from test_helpers import require_local_git_config, setUpModule
+    from test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 from pathlib import Path
 
 SKILL_DIR = Path(__file__).resolve().parents[1]
@@ -108,7 +108,7 @@ class TestV44Hardening(unittest.TestCase):
                         db_path=db,
                         dev_cmd=[sys.executable, "-c", tamper_script],
                         test_cmd=[sys.executable, "-c", "print('ok')"],
-                        review_cmd=[sys.executable, "-c", "print('PASS')"],
+                        review_cmd=PASS_REVIEW,
                     )
                     self.assertNotEqual(rc, 0, f"Tamper SQL should have failed closed: {sql}")
                     self.assertIn("LEDGER_TAMPER_DETECTED", str(st.get("error", "")))
@@ -131,7 +131,7 @@ class TestV44Hardening(unittest.TestCase):
                 db_path=ext_db,
                 dev_cmd=[sys.executable, "-c", dev_py],
                 test_cmd=[sys.executable, "-c", "print('ok')"],
-                review_cmd=[sys.executable, "-c", "print('PASS')"],
+                review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc, 0, st)
             self.assertEqual(st["status"], "DONE")
@@ -205,7 +205,7 @@ class TestV44Hardening(unittest.TestCase):
                 db_path=db,
                 dev_cmd=[sys.executable, "-c", dev_py],
                 test_cmd=[sys.executable, "-c", pause_test],
-                review_cmd=[sys.executable, "-c", "print('PASS')"],
+                review_cmd=PASS_REVIEW,
             )
             self.assertNotEqual(rc, 0)
             self.assertEqual(st["status"], "PAUSED")
@@ -222,7 +222,7 @@ class TestV44Hardening(unittest.TestCase):
                 db_path=db,
                 dev_cmd=[sys.executable, "-c", dev_py],
                 test_cmd=[sys.executable, "-c", "print('ok')"],
-                review_cmd=[sys.executable, "-c", "print('PASS')"],
+                review_cmd=PASS_REVIEW,
             )
             self.assertEqual(rc2, 0, st2)
             self.assertEqual(st2["status"], "DONE")
@@ -312,7 +312,7 @@ if mode == "build":
     subprocess.run(["git", "commit", "-m", "trusted build"], check=True, capture_output=True)
 else:
     print(json.dumps({"type": "thread.started", "thread_id": "019d-review-session"}))
-    print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "PASS"}}))
+    print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(dict(verdict="PASS", reason_codes=[], findings=[], summary="ok"))}}))
 print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 12, "output_tokens": 4}}))
 """
             combo_codex.write_text(combo_script, encoding="utf-8")
@@ -395,7 +395,7 @@ print(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 12, "outpu
                 module_claims={"api": ["SRC"]},
                 dev_cmd=[sys.executable, "-c", dev_py],
                 test_cmd=[sys.executable, "-c", "print('ok')"],
-                review_cmd=[sys.executable, "-c", "print('PASS')"],
+                review_cmd=PASS_REVIEW,
             )
             self.assertNotEqual(rc, 0)
             self.assertIn("file_claims violation", str(st.get("error", "")))

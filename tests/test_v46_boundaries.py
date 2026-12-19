@@ -10,7 +10,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from test_helpers import require_local_git_config, setUpModule
+from test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
 sys.path.insert(0, str(SCRIPTS))
@@ -55,7 +55,7 @@ class BoundaryTests(unittest.TestCase):
         cmd = [sys.executable, SCRIPTS / "workflow_runner.py", "--db", self.db, "--repo", self.repo,
                "--resume", self.rid, "--audit-anchor-file", self.anchor, "--test-cmd", "true",
                "--dev-cmd", "echo ok > result && git add result && git commit -qm build",
-               "--review-cmd", "echo PASS"]
+               "--review-cmd", PASS_REVIEW]
         result = subprocess.run(cmd, capture_output=True, text=True)
         self.assertEqual(result.returncode, 0, result.stdout)
         self.assertEqual(json.loads(result.stdout)["status"], "DONE")
@@ -156,7 +156,7 @@ class BoundaryTests(unittest.TestCase):
             result = subprocess.run([sys.executable, SCRIPTS / "workflow_runner.py", "--repo", self.repo,
                                      "--allow-env", "OPT_IN", "--test-cmd", 'test "$OPT_IN" = ok && test -z "$UNRELATED"',
                                      "--dev-cmd", "echo change >> README.md && git commit -qam build",
-                                     "--review-cmd", "echo PASS"], capture_output=True)
+                                     "--review-cmd", PASS_REVIEW], capture_output=True)
             self.assertEqual(result.returncode, 0, result.stdout)
 
     def test_advisory_projection_alias_and_error_policy(self):

@@ -11,9 +11,9 @@ import tempfile
 import unittest
 
 if __package__:
-    from .test_helpers import require_local_git_config, setUpModule
+    from .test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 else:
-    from test_helpers import require_local_git_config, setUpModule
+    from test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 from pathlib import Path
 
 SCRIPTS_DIR = Path(__file__).resolve().parents[1] / "scripts"
@@ -214,7 +214,7 @@ class TestV41OpenEvolve(unittest.TestCase):
             dev_cmd=f"{py} {adapter} run --program kernel.py --evaluator evaluator.py --openevolve-bin {stub} --iterations 3 --commit",
             test_cmd=f"{py} -B test_kernel.py",
             qa_cmd=f"{py} {adapter} verify --program kernel.py --evaluator evaluator.py",
-            review_cmd=f'{py} -c "print(\'VERDICT: PASS\')"',
+            review_cmd=PASS_REVIEW,
         )
         self.assertEqual(rc, runner.EXIT_OK, msg=json.dumps(state, indent=2))
         self.assertEqual(state["status"], "DONE")

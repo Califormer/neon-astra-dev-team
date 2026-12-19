@@ -11,9 +11,9 @@ import threading
 import unittest
 
 if __package__:
-    from .test_helpers import setUpModule
+    from .test_helpers import PASS_REVIEW, setUpModule
 else:
-    from test_helpers import setUpModule
+    from test_helpers import PASS_REVIEW, setUpModule
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
@@ -25,7 +25,7 @@ from na_core.ledger import StateStore, _event_hash, load_audit_key
 
 
 BUILD = "echo change >> src/a.py && git commit -am build"
-OPTIONS = dict(modules=["api"], dev_cmd=BUILD, test_cmd="true", review_cmd="echo PASS")
+OPTIONS = dict(modules=["api"], dev_cmd=BUILD, test_cmd="true", review_cmd=PASS_REVIEW)
 
 
 @contextmanager
@@ -87,7 +87,7 @@ print(json.dumps({"type": "thread.started", "thread_id": "thread-" + stage}))
 if stage == "build":
     subprocess.run(["sh", "-c", %r], check=True, stdout=subprocess.DEVNULL)
 else:
-    print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": "PASS"}}))
+    print(json.dumps({"type": "item.completed", "item": {"type": "agent_message", "text": json.dumps(dict(verdict="PASS", reason_codes=[], findings=[], summary="ok"))}}))
 """ % BUILD)
             binary.chmod(0o700)
             sha = hashlib.sha256(binary.read_bytes()).hexdigest()
@@ -195,7 +195,7 @@ else:
         }))
         repo = _init_repo(self.root)
         cmd = [sys.executable, SCRIPTS_DIR / "workflow_runner.py", "--repo", repo, "--db", self.db,
-               "--module", "api", "--dev-cmd", BUILD, "--review-cmd", "echo PASS"]
+               "--module", "api", "--dev-cmd", BUILD, "--review-cmd", PASS_REVIEW]
         failed = subprocess.run([*cmd, "--config", config, "--test-cmd", "false"],
                                 capture_output=True, text=True)
         self.assertEqual(failed.returncode, runner.EXIT_FAILED)

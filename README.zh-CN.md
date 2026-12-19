@@ -1,4 +1,4 @@
-# Neon + Astra Dev Team 5.1.0-rc.1
+# Neon + Astra Dev Team 5.1.1-rc.1
 
 [English](README.md) | 简体中文
 
@@ -6,7 +6,7 @@
 [![PyPI](https://img.shields.io/pypi/v/neon-astra-dev-team?include_prereleases&color=blue)](https://pypi.org/project/neon-astra-dev-team/)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Release 5.1.0-rc.1](https://img.shields.io/badge/Release-5.1.0--rc.1-orange)](CHANGELOG.zh-CN.md)
+[![Release 5.1.1-rc.1](https://img.shields.io/badge/Release-5.1.1--rc.1-orange)](CHANGELOG.zh-CN.md)
 
 在独立的 Git worktree 中构建改动、对集成候选分支运行测试，并在本地合入前要求评审结论。SQLite 检查点支持查看进度，也能从中断处续跑。核心代码只依赖 Python 标准库，运行环境需要 POSIX、Python 3.11+、SQLite 3.35+ 和 Git。
 
@@ -62,7 +62,7 @@ python3 scripts/workflow_runner.py --config neon-astra.toml --sandbox-backend au
 
 `--doctor` 检查 Python 3.11+、Git 工作树、SQLite WAL、Bubblewrap 命名空间执行和 Docker 守护进程。可用 `--docker-image IMAGE` 检查本地镜像。可选后端不可用时显示 WARN，FAIL 会阻止运行，UNKNOWN 表示无法识别文件系统。打开账本前会检查工作树、Git 公共目录、解析后的数据库路径和可选的 `--audit-anchor-file`。检测到网络挂载时，每次运行都需显式传入 `--allow-network-fs`。此例外会记入策略，但无法保证 WAL 和锁的可靠性。
 
-`auto` 依次尝试 Bubblewrap、已指定本地镜像的 Docker 和本机执行。单独使用 `--require-sandbox` 会自动选择后端并禁止本机验证。隔离仅覆盖 TEST、QA、LINT 和部署检查。BUILD 和 REVIEW 的 shell 命令仍在本机运行，模型推理沿用自身的控制机制。查看 `policy.sandbox_posture` 可了解选择原因和各类命令的执行方式。恢复时会复查已固定的后端，不可用即停止，已开始的回滚仍可完成。
+`auto` 依次尝试 Bubblewrap、已指定本地镜像的 Docker 和本机执行。单独使用 `--require-sandbox` 会自动选择后端并禁止本机验证。Bubblewrap 和 Docker 使用只读快照隔离 TEST、QA、LINT、部署检查和 Shell REVIEW。Shell BUILD 在本机运行。示例 Git 评审脚本需要本机工作树和验证回执，离线快照不包含这些内容。查看 `policy.sandbox_posture` 可了解选择原因和各类命令的执行方式。恢复时会复查已固定的后端，不可用即停止，已开始的回滚仍可完成。
 
 ### 在线备份
 
@@ -118,11 +118,13 @@ v5 固定了两个独立选项 `--builder-adapter` 和 `--reviewer-adapter`，�
 | 适配器 | 标准输出中的评审依据 | 身份与信任 |
 | --- | --- | --- |
 | `codex` | 直连 exec JSONL 的最后一条已完成助手消息 | 仅当可执行文件符合指定约束且会话有效时可验证 |
-| `claude` | Claude Code 成功结束时的 result | 可选的模型和会话标记，未经验证 |
-| `gemini` | 无头模式的 response，或成功结束前最后一轮助手增量 | 可选的 init 标记，未经验证，缺失字段保持未知 |
+| `claude`（实验性，仅夹具） | Claude Code 成功结束时的 result | 可选的模型和会话标记，未经真实联调验证 |
+| `gemini`（实验性，仅夹具） | 无头模式的 response，或成功结束前最后一轮助手增量 | 可选的 init 标记，未经真实联调验证，缺失字段保持未知 |
 | `shell` | 命令输出的评审结论，支持 JSON | 自报或无身份信息 |
 
-内置评审器默认要求在最后一条助手消息中返回 JSON 对象。Shell 评审器可写入标准输出。支持原始 JSON 或带 `json` 标记的代码块。通过 `--require-structured-verdict` 或 TOML 中的 `require_structured_verdict = true` 强制要求全部四个字段。默认仍兼容 `PASS` 等纯文本。续跑沿用已保存的设置，禁止更改。
+内置评审器默认要求在最后一条助手消息中返回 JSON 对象。Shell 评审器可写入标准输出。支持原始 JSON 或带 `json` 标记的代码块。新运行默认要求全部四个字段。旧版纯文本评审器可使用 `--no-require-structured-verdict` 或在 TOML 中设置 `require_structured_verdict = false`。别名 `--allow-legacy-verdict` 已弃用。续跑沿用已保存的策略，旧账本缺少该字段时继续兼容纯文本，禁止更改。
+
+启用 `--require-review-isolation` 后，只有 Bubblewrap 或 Docker 能执行 REVIEW，续跑时禁止更改此设置。本机评审和模型推理评审在 Linux 支持时使用 Landlock 限制写入，并在运行后检查元数据。Landlock 无法阻止 `chmod` 等操作。REVIEW 分别记录 `runner_isolation` 和 `codex_sandbox_bypass`。
 
 ```json
 {"verdict":"PASS","reason_codes":[],"findings":[],"summary":"检查通过"}
@@ -240,9 +242,9 @@ python3 -B -m unittest discover -s "$TOOLS/tests"
 发布打包脚本要求两个项目都处于干净的 Git 工作区。它会归档两个提交中的已跟踪文件、剔除字节码，并对解压出的每个文件逐一核验。默认生产包保留设计历史；`--oss` 开源包会剔除 `docs/history/`，并校验公开项目文件及两份 MIT 许可证是否齐全。打包脚本优先查找同级目录的 `tool-library`，其次查找 `~/neon-tools/tool-library`。请在核心仓库根目录执行：
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.0-rc.1-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.1-rc.1-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.1.0-rc.1-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.1.1-rc.1-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

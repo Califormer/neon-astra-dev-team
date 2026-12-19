@@ -35,6 +35,10 @@ from .util import (
 )
 
 
+def _review_telemetry(detail):
+    return {key: detail[key] for key in ("runner_isolation", "codex_sandbox_bypass") if key in detail}
+
+
 def _legacy_output(stage: str, output_sha: str | None) -> tuple[str | None, str | None]:
     if output_sha and stage in {"DESIGN", "BASELINE"}:
         commit, _, digest = output_sha.partition(":")
@@ -416,6 +420,8 @@ class StateStore(AuditMixin, SchemaMixin):
             "skipped_noop": skipped_noop,
             "ts": ts,
         }
+        if stage == "REVIEW" and audit and audit.get("detail"):
+            entry.update(_review_telemetry(audit["detail"]))
         stage_safe = safe_utf8_text(stage)
         in_safe = safe_utf8_text(input_sha) if isinstance(input_sha, str) else input_sha
         commit_safe = safe_utf8_text(commit_sha) if commit_sha is not None else None
@@ -636,6 +642,10 @@ class StateStore(AuditMixin, SchemaMixin):
     def _hydrate_run_row(self, row: sqlite3.Row, stage_rows: list[sqlite3.Row]) -> dict[str, Any]:
         self._validate_run_columns(row)
         stages = self._hydrate_completed_stages(row, stage_rows)
+        if "REVIEW" in stages and not stages["REVIEW"]["skipped_noop"]:
+            detail = self.last_audit_detail(row["run_id"], "REVIEW", "STEP_END", head=stages["REVIEW"]["commit_sha"])
+            if detail:
+                stages["REVIEW"].update(_review_telemetry(detail))
 
         def _load_col_json(col: str, *, optional: bool = False) -> Any:
             raw_val = row[col]

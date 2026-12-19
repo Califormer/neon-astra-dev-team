@@ -9,9 +9,9 @@ import tempfile
 import unittest
 
 if __package__:
-    from .test_helpers import require_local_git_config, setUpModule
+    from .test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 else:
-    from test_helpers import require_local_git_config, setUpModule
+    from test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 from contextlib import closing
 from pathlib import Path
 
@@ -37,7 +37,7 @@ class TestStageTwo(unittest.TestCase):
         self.base = runner._init_temp_git_repo(self.repo)
         self.db = self.repo / ".neon-astra/state.db"
 
-    def run_cli(self, *args, review="echo PASS"):
+    def run_cli(self, *args, review=PASS_REVIEW):
         proc = subprocess.run(
             [sys.executable, runner.__file__, "--repo", str(self.repo), "--dev-cmd", BUILD,
              "--review-cmd", review, *args], capture_output=True, text=True,
@@ -74,16 +74,14 @@ class TestStageTwo(unittest.TestCase):
         self.assert_unpromoted()
 
     def test_failed_checks_block_review_and_can_be_retried(self):
-        marker = self.root / "reviewed"
-        review = f"touch {marker} && echo PASS"
         failure = "printf failed && exit 7"
-        rc, state = self.run_cli("--test-cmd", failure, "--qa-cmd", QA, review=review)
+        rc, state = self.run_cli("--test-cmd", failure, "--qa-cmd", QA)
         rid = state["run_id"]
         for stage in ("TEST", "QA"):
             if stage == "QA":
-                rc, state = self.run_cli("--resume", rid, "--test-cmd", TEST, "--qa-cmd", failure, review=review)
+                rc, state = self.run_cli("--resume", rid, "--test-cmd", TEST, "--qa-cmd", failure)
             self.assertEqual((rc, state["current_stage"]), (runner.EXIT_FAILED, stage))
-            self.assertFalse(marker.exists())
+            self.assertNotIn("REVIEW", state["completed_stages"])
             self.assert_unpromoted()
             with runner.StateStore(self.db, read_only=True) as store:
                 row = store.conn.execute(
@@ -96,20 +94,21 @@ class TestStageTwo(unittest.TestCase):
                 self.assertFalse(any(e["stage"] in ("REVIEW", "RELEASE") for e in snap["audit_events"]))
                 if stage == "TEST":
                     self.assertNotIn("QA", snap["run"]["completed_stages"])
-        rc, _ = self.run_cli("--resume", rid, "--test-cmd", TEST, review=review)
+        rc, _ = self.run_cli("--resume", rid, "--test-cmd", TEST)
         self.assertEqual(rc, runner.EXIT_USAGE)
-        self.assertFalse(marker.exists())
-        rc, state = self.run_cli("--resume", rid, "--test-cmd", TEST, "--qa-cmd", QA, review=review)
+        with runner.StateStore(self.db, read_only=True) as store:
+            self.assertFalse(any(e["stage"] == "REVIEW" for e in store.list_audit_events(rid)))
+        rc, state = self.run_cli("--resume", rid, "--test-cmd", TEST, "--qa-cmd", QA)
         self.assertEqual(rc, runner.EXIT_OK, state.get("error"))
-        self.assertTrue(marker.exists())
+        self.assertIn("REVIEW", state["completed_stages"])
 
     def test_mutation_blocks_promotion_even_on_zero_exit(self):
         for stage, cmd in (("TEST", "git commit --allow-empty -qm moved"),
-                           ("QA", "echo changed >> result"), ("REVIEW", "touch extra && echo PASS")):
+                           ("QA", "echo changed >> result"), ("REVIEW", "chmod 600 result && " + PASS_REVIEW)):
             with self.subTest(stage=stage):
                 rc, state = runner.run_workflow(
                     self.repo, dev_cmd=BUILD, test_cmd=cmd if stage == "TEST" else TEST,
-                    qa_cmd=cmd if stage == "QA" else None, review_cmd=cmd if stage == "REVIEW" else "echo PASS",
+                    qa_cmd=cmd if stage == "QA" else None, review_cmd=cmd if stage == "REVIEW" else PASS_REVIEW,
                 )
                 self.assertEqual((rc, state["current_stage"]), (runner.EXIT_FAILED, stage))
                 self.assertIn("mutated", state["error"])

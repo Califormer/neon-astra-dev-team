@@ -118,7 +118,7 @@ class MultiCli(unittest.TestCase):
                                        query="implement", test_cmd="test -f change", **options)
 
     def test_fixture_pipeline(self):
-        rc, state = self.workflow("PASS")
+        rc, state = self.workflow("PASS", require_structured_verdict=False)
         self.assertEqual(rc, 0, state.get("error"))
         self.assertEqual(state["usage"]["tokens"], 28)
         self.assertEqual(state["usage"]["cost_usd"], 0.03)
@@ -143,8 +143,8 @@ class MultiCli(unittest.TestCase):
     def test_release_candidate(self):
         manifest = json.loads((ROOT / "manifest.json").read_text())
         project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
-        self.assertEqual((version.VERSION, version.SCHEMA_VERSION), ("5.1.0-rc.1", "5.0"))
-        self.assertEqual((manifest["version"], manifest["schema_version"]), ("5.1.0-rc.1", "5.0"))
+        self.assertEqual((version.VERSION, version.SCHEMA_VERSION), ("5.1.1-rc.1", "5.0"))
+        self.assertEqual((manifest["version"], manifest["schema_version"]), ("5.1.1-rc.1", "5.0"))
         self.assertEqual(manifest["maturity_tier"], "rc")
         self.assertEqual(manifest["lifecycle_stage"], "release-candidate")
         self.assertEqual(project["version"], version.VERSION)

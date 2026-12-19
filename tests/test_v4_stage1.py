@@ -10,9 +10,9 @@ import tomllib
 import unittest
 
 if __package__:
-    from .test_helpers import require_local_git_config, setUpModule
+    from .test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 else:
-    from test_helpers import require_local_git_config, setUpModule
+    from test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 from contextlib import closing
 from pathlib import Path
 
@@ -46,7 +46,7 @@ class TestStageOne(unittest.TestCase):
         self.assertIs(runner.run_workflow.__wrapped__, orchestrator.run_workflow)
 
     def test_version_parity(self):
-        self.assertEqual(version.VERSION, "5.1.0-rc.1")
+        self.assertEqual(version.VERSION, "5.1.1-rc.1")
         self.assertEqual(tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]["version"], version.VERSION)
         self.assertEqual(version.SCHEMA_VERSION, "5.0")
         for doc in ("README.md", "README.zh-CN.md", "references/stage-contracts.md", "CHANGELOG.md"):
@@ -69,7 +69,7 @@ class TestStageOne(unittest.TestCase):
                 if stage == "DESIGN":
                     cmd = "echo locked > DESIGN.md && git add DESIGN.md && git commit -qm design && " + cmd
                 rc, state = runner.run_workflow(repo, mode=mode, design_cmd=cmd,
-                                                dev_cmd=BUILD, test_cmd="git diff --exit-code", review_cmd="echo PASS")
+                                                dev_cmd=BUILD, test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW)
                 self.assertEqual(rc, runner.EXIT_OK, state.get("error"))
                 self.assertEqual(state["schema_version"], version.SCHEMA_VERSION)
                 expected = (runner._git_ref_sha(repo, "HEAD^2^"), hashlib.sha256(b"baseline").hexdigest())
@@ -113,7 +113,7 @@ class TestStageOne(unittest.TestCase):
                     self.assertTrue({"commit_sha", "stdout_sha256"} <= columns)
                     self.assertEqual(store.load_run()["completed_stages"]["DESIGN"], design)
             rc, resumed = runner.run_workflow(repo, resume_run_id=state["run_id"], dev_cmd=BUILD,
-                                             test_cmd="git diff --exit-code", review_cmd="echo PASS")
+                                             test_cmd="git diff --exit-code", review_cmd=PASS_REVIEW)
             self.assertEqual(rc, runner.EXIT_OK, resumed.get("error"))
             self.assertEqual(resumed["completed_stages"]["BUILD:default"]["ts"],
                              state["completed_stages"]["BUILD:default"]["ts"])
@@ -144,7 +144,7 @@ review_cmd = "echo BLOCKED"
             result = subprocess.run(
                 [sys.executable, runner.__file__, "--repo", str(repo), "--config", str(path),
                  "--preset", "ci", "--module", "cli", "--max-tokens", "400",
-                 "--no-allow-noop-stages", "--test-cmd", "git diff --exit-code", "--review-cmd", "echo PASS"],
+                 "--no-allow-noop-stages", "--test-cmd", "git diff --exit-code", "--review-cmd", PASS_REVIEW],
                 capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr or result.stdout)

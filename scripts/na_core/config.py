@@ -56,7 +56,7 @@ def _options(table: dict[str, Any]) -> dict[str, Any]:
             valid = isinstance(value, list) and all(isinstance(m, str) for m in value)
         elif name in {
             "require_sandbox", "allow_network_fs", "jev_send_code", "allow_noop_stages", "allow_untested_promote", "keep_worktrees", "sync_main",
-            "enforce_claims", "require_distinct_reviewer", "require_verified_provenance", "require_structured_verdict",
+            "enforce_claims", "require_distinct_reviewer", "require_verified_provenance", "require_structured_verdict", "require_review_isolation",
         }:
             valid = isinstance(value, bool)
         elif name == "module_claims":
@@ -246,6 +246,7 @@ class WorkflowRunConfig:
     builder_adapter: str | None = None
     reviewer_adapter: str | None = None
     require_structured_verdict: bool | None = None
+    require_review_isolation: bool | None = None
 
 
 def select_adapters(cfg):
@@ -284,7 +285,7 @@ def write_starter(path: Path, force: bool = False) -> None:
 mode = "standard"
 sandbox_backend = "auto"  # Prefer Bubblewrap, then configured local Docker image.
 # docker_image = "my-local-checks:latest"
-require_structured_verdict = false
+# require_structured_verdict = true  # Default is strict JSON; set false only for legacy plain-text Shell reviewers.
 require_sandbox = false  # Require isolated verification, including deploy checks.
 # Replace these examples with commands for this repository.
 # test_cmd = "python3 -m unittest discover -s tests"

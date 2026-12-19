@@ -2,15 +2,22 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 5.1.1-rc.1 候选版 · 2026-12-19
+
+- **破坏性变更（默认策略收紧）**：新运行默认强制要求 4 字段结构化 JSON 评审结论（`require_structured_verdict = true`）。旧版纯文本 Shell 评审器需显式传 `--no-require-structured-verdict`（或已弃用别名 `--allow-legacy-verdict`，或在 TOML 中设 `require_structured_verdict = false`；legacy 正则路径计划在 `v6.0.0` 移除）。旧账本缺少该字段或为 `false` 时续跑继续保持兼容，不静默回填，且拒绝冲突覆盖。
+- **REVIEW 隔离分级与双维度遥测**：新增 `--require-review-isolation`（仅允许 Bubblewrap 或 Docker 只读快照执行 Shell REVIEW，不可用时直接失败退出）；在支持的 Linux 宿主机上为本机/推理 REVIEW 启用 Landlock ABI >= 3 部分防写加固（`landlock_partial`）并保留已认证 `CODEX_HOME`；新增运行后工作树与 Git 元数据快照校验（`st_mode`、`st_size`、`st_ino`、`st_mtime_ns`、`st_ctime_ns`、`.git/HEAD` 及 refs），检测到篡改即记为 `REVIEW_MUTATED_CANDIDATE`。审计日志独立记录 `runner_isolation` 与 `codex_sandbox_bypass`。
+- **适配器范围诚实化与文档校准**：明确正式支持范围为 **Shell** 与 **Codex CLI**，在 README、SKILL.md、CHANGELOG 和兼容性矩阵中将 Claude Code 与 Gemini CLI 标注为**实验性（仅夹具，无真实联调）**；将 `pyproject.toml` 描述改为 `optional HMAC-chained audit logs`；更新 `docs/validation/environment.zh-CN.md` 到 `5.1.1-rc.1` 并区分确定性 Shell 基线（无需账号）与真实 Codex 实测。
+- **盲测注入缺陷 AI 评审试点**：新增 [6 组（12 样本）盲测试点报告](docs/validation/ai-review-benchmark/summary.zh-CN.md)（真实 `codex-cli 0.177.4` / `gpt-6.3-astra`，全程 `landlock_partial` 且 `codex_sandbox_bypass = false`）：**缺陷拦截 6/6（TPR 100.0%，95% CI [61.0%, 100.0%]）**，**干净对照误拦 2/6（FPR 33.3%，95% CI [9.7%, 70.0%]）**，**协议解析失败 0/12**。
+
 ## 5.1.0-rc.1 候选版 · 2026-12-19
 
 - 评审默认请求 JSON 结论。可用 `--require-structured-verdict` 强制执行，续跑时沿用原设置。拆分运行初始化、工作流状态、阶段执行和回滚逻辑。
 - 在 Schema 5.0 下冻结 v5 CLI、TOML 与 formula 契约。可通过 `--builder-adapter` 和 `--reviewer-adapter`（或对应的下划线配置键）分别指定构建与评审适配器，旧版命令和兜底链继续兼容。
-- 新增 Claude Code 最终结果解析和 Gemini CLI 无交互（headless）响应解析。两者在字段存在时记录未验证身份；Shell 标记继续按自报处理；只有固定了可执行文件指纹（pin）的直接 Codex 会话才算已验证可信。
+- 新增实验性（仅夹具测试，无真实联调）的 Claude Code 最终结果解析和 Gemini CLI 无交互响应解析。两者在字段存在时记录未验证身份；Shell 标记继续按自报处理；只有固定了可执行文件指纹（pin）的直接 Codex 会话才算已验证可信。
 - 续跑时绑定显式适配器配置，需保持原有 formula 和命令。待收尾的回滚在不依赖验证沙箱后端时也能恢复归属目标；若目标分支被外部并发改动，则停下来交给操作者处理。
 - 修复真实运行 `codex-cli 0.177.4` 暴露的 3 个集成问题：消除 `-s workspace-write` 与 `--approve-for-me` 参数冲突、Linux 上将 npm `codex.js` 解析为原生 ELF 二进制，以及对含 `codex-*` 辅助程序的二进制改用原地 SHA-256 校验（避免 `/memfd` 导致辅助程序找不到）。
 - 新增面向 PyPI 的 `neon_astra` 命名空间打包与命令行入口（`neon-astra`、`neon-astra-report`、`neon-astra-gate`、`neon-astra-mount`），并添加 `.github/workflows/publish.yml`（OIDC Trusted Publishing）。
-- 发布[验证记录](docs/validation/README.zh-CN.md)，包含 [Codex 真实多仓库实测](docs/validation/codex-live-multi-repo/summary.zh-CN.md)（Python / Node.js / Go）、[真实 AI 评审拦截 3 个退款缺陷案例](docs/validation/ai-review-real-bug/summary.zh-CN.md)及中断回滚演练。
+- 发布[验证记录](docs/validation/README.zh-CN.md)，包含 [Codex 真实多仓库实测](docs/validation/codex-live-multi-repo/summary.zh-CN.md)（Python / Node.js / Go）、[单样本注入退款缺陷门禁验证](docs/validation/ai-review-real-bug/summary.zh-CN.md)及中断回滚演练。
 
 ## 5.0.5-rc · 2026-12-19
 

@@ -9,9 +9,9 @@ import tempfile
 import unittest
 
 if __package__:
-    from .test_helpers import require_local_git_config, setUpModule
+    from .test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 else:
-    from test_helpers import require_local_git_config, setUpModule
+    from test_helpers import PASS_REVIEW, require_local_git_config, setUpModule
 from pathlib import Path
 
 SCRIPTS = Path(__file__).resolve().parents[1] / "scripts"
@@ -37,7 +37,7 @@ class TestStageFour(unittest.TestCase):
     def workflow(self, *args, expected=runner.EXIT_OK):
         proc = subprocess.run(
             [sys.executable, runner.__file__, "--repo", self.repo, "--dev-cmd", BUILD,
-             "--test-cmd", "true", "--review-cmd", "echo PASS", *args],
+             "--test-cmd", "true", "--review-cmd", PASS_REVIEW, *args],
             capture_output=True, text=True, timeout=30,
         )
         self.assertEqual(proc.returncode, expected, proc.stderr or proc.stdout)
@@ -65,15 +65,16 @@ class TestStageFour(unittest.TestCase):
             f'test "$(git rev-parse HEAD)" = {self.base} && ! git symbolic-ref -q HEAD && '
             f'test -z "$(git status --porcelain)" && {record} && printf agreed'
         )
-        check = (
+        contract_check = (
             f'test "$NA_CLARIFY_CONTRACT" = {shlex.quote(str(contract))} && '
-            f'test -s "$NA_CLARIFY_CONTRACT" && test "$NA_CLARIFY_SHA256" = {digest} && {record}'
+            f'test -s "$NA_CLARIFY_CONTRACT" && test "$NA_CLARIFY_SHA256" = {digest}'
         )
+        check = contract_check + " && " + record
         state = self.workflow("--clarify-cmd", clarify, "--clarify-contract", contract,
                               "--design-cmd", check, "--dev-cmd", check + " && " + BUILD,
-                              "--test-cmd", check, "--qa-cmd", check, "--review-cmd", check + " && echo PASS")
+                              "--test-cmd", check, "--qa-cmd", check, "--review-cmd", contract_check + ' && test "$NA_STAGE" = REVIEW && ' + PASS_REVIEW)
         self.assertEqual(state["status"], "DONE")
-        self.assertEqual(trace.read_text().splitlines(), ["CLARIFY", "DESIGN", "BUILD", "TEST", "QA", "REVIEW"])
+        self.assertEqual(trace.read_text().splitlines(), ["CLARIFY", "DESIGN", "BUILD", "TEST", "QA"])
         self.assertEqual(state["policy"]["clarify_sha256"], digest)
         cp = self.checkpoints(state)["CLARIFY"]
         self.assertEqual((cp["commit_sha"], cp["input_sha"], cp["exit_code"]), (self.base, self.base, 0))
