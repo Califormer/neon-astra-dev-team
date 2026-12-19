@@ -1,5 +1,7 @@
 # Validation environment
 
+English | [简体中文](environment.zh-CN.md)
+
 Workflow 5.1.0, schema 5.0. Source base commit `5cb7cafb92bd84ec5ff01c0d50686e8b19291158` plus the Phase 4 changes in this release. The packaged build metadata identifies the release commit.
 
 | Runtime | Observed version |

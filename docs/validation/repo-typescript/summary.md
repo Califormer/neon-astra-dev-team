@@ -1,5 +1,7 @@
 # typescript · LIVE
 
+English | [简体中文](summary.zh-CN.md)
+
 Workflow 5.1.0 · DONE · audit chain verified
 
 - Pre-promotion `6716c6e458cd4916c5e60522c574d5bc27f60fa9`

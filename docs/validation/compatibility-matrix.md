@@ -1,5 +1,7 @@
 # CLI compatibility
 
+English | [简体中文](compatibility-matrix.zh-CN.md)
+
 | Adapter | Host evidence | Model protocol evidence | Maximum trust |
 | --- | --- | --- | --- |
 | Shell | LIVE in three standalone repositories | LIVE deterministic build and review commands | Self-report or none |

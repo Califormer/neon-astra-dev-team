@@ -1,5 +1,7 @@
 # Stable validation
 
+English | [简体中文](README.zh-CN.md)
+
 Run `python3 tests/validate_phase4.py` from the checkout with Git, Python, Node and Go available. Each case starts in a fresh, clean Git repository with an external SQLite ledger. The success cases use a shell builder and a deterministic reviewer that checks the verification receipt exists and runs Git diff checks. The Node case uses JavaScript in the requested repo-typescript directory.
 
 The generator checks candidate contents, target SHAs and audit chains before writing allowlisted stage names, outcomes, durations and commit IDs. Durations are measured in milliseconds. Null marks an event without a measured interval. No runner transcript or database is exported.

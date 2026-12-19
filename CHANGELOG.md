@@ -1,5 +1,7 @@
 # Changelog
 
+English | [简体中文](CHANGELOG.zh-CN.md)
+
 ## 5.1.0 Stable · 2026-12-19
 
 - Froze v5 CLI, TOML and formula contracts at schema 5.0. Choose `--builder-adapter` and `--reviewer-adapter` or the corresponding underscore keys. Legacy commands and fallback chains remain supported.

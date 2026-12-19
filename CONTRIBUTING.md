@@ -1,5 +1,7 @@
 # Contributing
 
+English | [简体中文](CONTRIBUTING.zh-CN.md)
+
 Start from a clean checkout and create a topic branch. Use POSIX, Git, Python 3.11 or newer and SQLite 3.35 or newer. Keep the runtime standard-library only. Run from the repository root as an ordinary user.
 
 ```sh

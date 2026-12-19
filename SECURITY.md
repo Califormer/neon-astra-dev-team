@@ -1,5 +1,7 @@
 # Security policy
 
+English | [简体中文](SECURITY.zh-CN.md)
+
 Report vulnerabilities in the current 5.x release privately to the repository maintainers. Use the hosting service's private vulnerability reporting feature where available. If you cannot find a private channel, open a public issue requesting one and omit vulnerability details.
 
 Include the affected version or commit, platform, Python and SQLite versions, the smallest sanitized reproduction, expected behavior and impact. Remove credentials, private source, ledgers and identifying paths. Allow time for a coordinated fix before publishing details.

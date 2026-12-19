@@ -1,5 +1,7 @@
 # Neon + Astra Orchestration Prompt
 
+English | [简体中文](orchestration-prompt.zh-CN.md)
+
 ```markdown
 # Autonomous Multi-Model Governance (schema 4.6)
 

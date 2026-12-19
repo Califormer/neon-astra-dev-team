@@ -1,5 +1,7 @@
 # Injected process exit before rollback CAS. Resume restored the target once despite a simulated unavailable sandbox pin.
 
+English | [简体中文](interrupted-recovery.zh-CN.md)
+
 Workflow 5.1.0 · ROLLED_BACK · audit chain verified
 
 - Pre-promotion `f8f29ab2a5a919774d9540f297d28ffc18700c95`

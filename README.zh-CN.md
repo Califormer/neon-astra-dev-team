@@ -5,7 +5,7 @@
 [![CI](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml/badge.svg)](https://github.com/Califormer/neon-astra-dev-team/actions/workflows/ci.yml)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Release 5.1.0](https://img.shields.io/badge/Release-5.1.0-green)](CHANGELOG.md)
+[![Release 5.1.0](https://img.shields.io/badge/Release-5.1.0-green)](CHANGELOG.zh-CN.md)
 
 在独立的 Git worktree 中构建改动、对集成候选分支运行测试，并在本地合入前要求评审结论。SQLite 检查点支持查看进度，也能从中断处续跑。核心代码只依赖 Python 标准库，运行环境需要 POSIX、Python 3.11+、SQLite 3.35+ 和 Git。
 
@@ -114,7 +114,7 @@ v5 固定了两个独立选项 `--builder-adapter` 和 `--reviewer-adapter`，�
 
 显式选择时，仅 shell 可用对应的 `--dev-cmd` 或 `--review-cmd`。仅 Codex 可用对应的 `--codex-dev-prompt` 或 `--codex-review-prompt` 覆盖自动提示词。备用命令语义不变。工具输出和标准错误不能批准评审。
 
-升级保持 schema 5.0。恢复时请沿用原公式、配置、适配器、任务及备用命令。待处理回滚会检查引用归属，即使固定的验证后端不可用也可完成。若分支已被其他提交推进，系统会停止并交由人工处理。详见[验证矩阵](docs/validation/compatibility-matrix.md)。
+升级保持 schema 5.0。恢复时请沿用原公式、配置、适配器、任务及备用命令。待处理回滚会检查引用归属，即使固定的验证后端不可用也可完成。若分支已被其他提交推进，系统会停止并交由人工处理。详见[验证矩阵](docs/validation/compatibility-matrix.zh-CN.md)。
 
 适配器负责准备命令和解析证据。核心运行时负责进程执行、预算、沙箱、可执行文件固定、信任判定、评审独立性、人工审批和 Git 合入。账本架构仍为 5.0，命令指纹算法保持不变，使用相同配置即可从已有检查点恢复。
 
@@ -234,4 +234,4 @@ unzip -q "$BUNDLE" -d "$VERIFY"
 
 ## 许可证与商标
 
-本项目采用 [MIT License](LICENSE) 分发。另见[贡献指南](CONTRIBUTING.md)、[安全漏洞报告](SECURITY.md)与[变更日志](CHANGELOG.md)。文中提及的第三方产品名称和商标归各自所有者所有，引用外部服务商和工具不代表存在隶属或背书关系。
+本项目采用 [MIT License](LICENSE) 分发。另见[贡献指南](CONTRIBUTING.zh-CN.md)、[安全漏洞报告](SECURITY.zh-CN.md)与[变更日志](CHANGELOG.zh-CN.md)。文中提及的第三方产品名称和商标归各自所有者所有，引用外部服务商和工具不代表存在隶属或背书关系。

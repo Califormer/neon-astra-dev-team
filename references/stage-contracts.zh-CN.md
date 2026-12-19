@@ -17,7 +17,7 @@ v5 契约把 `--builder-adapter` 和 `--reviewer-adapter` 拆开配置，TOML �
 
 只有 `shell` 接受对应的 `--dev-cmd` 或 `--review-cmd`；只有 `codex` 接受对应的 `--codex-dev-prompt` 或 `--codex-review-prompt`（会覆盖默认生成的提示词）。兜底命令（fallback）保持原来的命令语义。工具输出和 stderr 都不能用来放行评审。
 
-升级时 Schema 5.0 不变。续跑（resume）必须沿用同一套 formula、配置、适配器选择、任务和兜底链。如果还有没跑完的回滚，运行器会先核对引用归属再恢复，并且不依赖之前绑定的验证沙箱就能把回滚收尾。要是目标分支已经被外部往前推了，就停下来交给操作者处理。详细记录见[兼容性与验证矩阵](../docs/validation/compatibility-matrix.md)。
+升级时 Schema 5.0 不变。续跑（resume）必须沿用同一套 formula、配置、适配器选择、任务和兜底链。如果还有没跑完的回滚，运行器会先核对引用归属再恢复，并且不依赖之前绑定的验证沙箱就能把回滚收尾。要是目标分支已经被外部往前推了，就停下来交给操作者处理。详细记录见[兼容性与验证矩阵](../docs/validation/compatibility-matrix.zh-CN.md)。
 
 Formula Schema `5.0` 只接受边和谓词都校验通过的有界图。配置按这个顺序叠加：formula 默认值 → 显式配置和 preset → CLI 参数。续跑会绑定图和 formula 的摘要；显式选了适配器的运行，还会把两端选择器、实际生效命令、Codex 参数、pin 和兜底链一并记入审计。旧运行保留原来的命令指纹。
 

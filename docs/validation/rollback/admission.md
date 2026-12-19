@@ -1,5 +1,7 @@
 ## Builder exit 17
 
+English | [简体中文](admission.zh-CN.md)
+
 Workflow 5.1.0 · FAILED · audit chain verified
 
 - Pre-promotion `8abb81bdc5292e02c9755e2882bc8d921d685c8e`
