@@ -6,7 +6,7 @@ This benchmark measures `neon-astra-dev-team` `5.1.1-rc.2` with live `codex-cli 
 
 ## Protocol & controls
 
-- **Blinding & randomization**: All 60 candidates were shuffled with fixed seed `20261219` (`cand-01` .. `cand-60`). Reviewer prompts contained only the neutral candidate ID, base files, and candidate unified diff — no ground-truth label, no defect hints, and no mention of whether the pair was defective or clean.
+- **Blinding, randomization & reproducibility**: All 60 candidates were shuffled with fixed seed `20261219` (`cand-01` .. `cand-60`). The benchmark harness and all 30 matched pairs are checked into the repository under [`evals/ai_review_benchmark/`](../../../evals/ai_review_benchmark/) (`run_bench_60.py`, `pairs_01_06.py`, `pairs_07_18.py`, `pairs_19_30.py`). Reviewer prompts contained only the neutral candidate ID, base files, and candidate unified diff — no ground-truth label, no defect hints, and no mention of whether the pair was defective or clean.
 - **Runner defaults enforced on all 60 runs**:
   - `require_structured_verdict = true` (4-field JSON verdict required)
   - `runner_isolation = landlock_partial` (Linux Landlock ABI >= 3 read-only content enforcement + post-run worktree and Git metadata verification)
@@ -25,7 +25,7 @@ This benchmark measures `neon-astra-dev-team` `5.1.1-rc.2` with live `codex-cli 
 | **Protocol / JSON parse failures** | **0 / 60 (0.0%)** | — |
 | **Raw `review-verdict-<run_id>.json` persisted** | **60 / 60 (100.0%)** | — |
 | **Isolation / bypass telemetry** | **60 / 60 `landlock_partial`, 0 / 60 bypass** | — |
-| **Total tokens / avg REVIEW duration** | **1,210,194 tokens / 89.1 s** | — |
+| **Total tokens** | **1,210,194 tokens** *(per-run latency omitted — see Errata below)* | — |
 
 ## Audit of the 12 blocked clean controls
 
@@ -47,6 +47,11 @@ Because full raw `findings` are archived in [findings.json](findings.json), ever
 ## Runner bug caught and fixed during benchmarking
 
 During the initial 60-sample pass, 16 clean candidates whose model output was a valid `PASS` (`findings: []`) were still rejected by the runner with `Codex stream error event error`. Inspecting the raw Codex JSONL stream showed `codex-cli 0.177.4` emitting non-fatal advisory `{"type":"error"}` items (such as background marketplace auto-update timeouts `Codex could not update marketplace ...`) before finishing cleanly with `item.completed(agent_message)` and `turn.completed`. Updating `scripts/na_core/adapters/codex.py` to treat those non-fatal transport/marketplace notices as diagnostic (while keeping real `error` and `turn.failed` events fail-closed) restored all 16/16 affected clean candidates to `PASS` on re-run.
+
+## Errata: `cand-17`..`cand-20` harness race & latency caveat
+
+- **`cand-18` (`promoted=true, main_unchanged=false`) is a harness directory race, not a runner bug**: During the original run, Batch 1 timed out at 580s while `cand-17`..`cand-20` were in flight, and Batch 2 resumed 15s later into the same hardcoded `<tmp>/na-bench-60/runs/<cid>/repo` path (sanitized logs archived in [race-errata-logs.txt](race-errata-logs.txt), showing `FileNotFoundError` on `cand-19/repo` and `workflow_report: unable to open database file`). Batch 2 re-initialized `cand-18/repo` with a fresh base commit SHA and ran `run_id=144148c9` (`BLOCKED` / `FAILED`, `main` unchanged); Batch 1's lingering worker then compared Batch 2's base SHA against its own earlier base SHA, misreporting `promoted=true`. Code-level verification confirms `scripts/na_core/release.py:88-92` exits immediately on `REVIEW_REJECTED` before `_promote_target_safe()` (line 492) can execute, and each finding in `cand-16`..`cand-20` matches its own candidate domain without cross-contamination. The checked-in harness (`evals/ai_review_benchmark/run_bench_60.py`) now isolates each run with `tempfile.mkdtemp()` and reconciles promotion against the SQLite ledger's `promoted_sha` field; `cand-17`..`cand-20` will be cleanly re-run in the `v5.1.2` benchmark refresh.
+- **Latency figures omitted**: Because batches ran with parallel workers and shared contention windows, several distinct candidates recorded near-identical `wall_ms` or `review_duration_ms` values (e.g., `cand-14/33/40/45` and `cand-17/19/20`). Mean review latency is therefore omitted from the headline table and should not be cited as independent per-run latency.
 
 ## Scope & caveats
 

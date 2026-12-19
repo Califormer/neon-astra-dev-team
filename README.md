@@ -12,6 +12,12 @@ Build in isolated Git worktrees, test the integrated candidate and require a rev
 
 **Neon** (Architect), **Astra** (Builder/Implementer) and **Reviewer** are pluggable roles. The architect defines the design and acceptance criteria, the builder commits changes and the reviewer checks the candidate read-only. Any CLI or shell agent that follows the [stage contracts](https://github.com/Califormer/neon-astra-dev-team/blob/main/references/stage-contracts.md) can fill a role. Direct Codex integration, Jev and the companion tool library are optional.
 
+## Status
+
+- **What `5.1.1` Stable means**: CLI flags, TOML configuration, v5 formula schema, and SQLite ledger schema (`5.0`) are frozen and covered by automated tests and gate self-tests.
+- **Adapter support**: Officially supported and live-verified adapters are **Shell** and **Codex CLI**. Claude Code and Gemini CLI adapters remain **Experimental (fixture-only, unverified live)**.
+- **Current validation & adoption limits**: All live Codex multi-repo runs and the 30-pair (60-sample) synthetic benchmark (`40%` clean-group block rate under PoC audit; see [benchmark summary](https://github.com/Califormer/neon-astra-dev-team/blob/main/docs/validation/ai-review-benchmark/summary.md)) were run by a single maintainer. Clean-room PyPI and Bubblewrap verification was performed on a separate Linux host by the same maintainer; there are no independent third-party production user reports yet.
+
 ## Why Neon-Astra & Comparison
 
 After worktree isolation, which commit can reach the target branch? Neon-Astra checks the integrated candidate and requires an explicit affirmative verdict. Compare-and-swap (CAS) promotion checks that the target still points to the expected base. Crash-safe Saga recovery reconciles journaled operations with live refs before resuming or rolling back. An optional HMAC-chained audit ledger and external anchor let operators verify the history.

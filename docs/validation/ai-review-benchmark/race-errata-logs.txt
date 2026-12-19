@@ -1,0 +1,44 @@
+# Sanitized task logs proving the cand-17..cand-20 directory race window
+# (All host-specific prefixes stripped; original timestamps preserved in UTC.)
+
+=== Batch 1 (timed out at 580s while cand-18..cand-20 were in flight) ===
+started_at:  2026-12-19T08:26:11.062Z
+finished_at: 2026-12-19T08:35:51.071Z
+status:      timeout
+
+stdout (tail):
+Running 20 candidates (range 1..20, already done 0, workers=3)
+...
+[15/60] cand-15 (P11_pagination_cursor / clean) -> BLOCKED acc=None iso=landlock_partial bypass=False saved=True tok=20202 ms=134175
+[16/60] cand-16 (P4_webhook_verify / defective) -> BLOCKED acc=True iso=landlock_partial bypass=False saved=True tok=20398 ms=111298
+[17/60] cand-17 (P30_api_key_rotation / clean) -> PROTOCOL_ERROR acc=None iso=None bypass=None saved=False tok=0 ms=110438
+[18/60] cand-18 (P24_dedup_event_queue / defective) -> BLOCKED acc=True iso=landlock_partial bypass=False saved=True tok=19948 ms=145202
+
+stderr:
+[Timed out after 580s; terminating process tree]
+Traceback (most recent call last):
+  File "<bench>/run_bench_60.py", line 202, in run_one
+    main_after = subprocess.check_output(["git", "rev-parse", "refs/heads/main"], cwd=repo, text=True).strip()
+FileNotFoundError: [Errno 2] No such file or directory: PosixPath('<tmp>/na-bench-60/runs/cand-19/repo')
+
+=== Batch 2 (resumed 15s later with already_done=16, overlapping cand-17..cand-20) ===
+started_at:  2026-12-19T08:36:06.603Z
+finished_at: 2026-12-19T08:40:48.923Z
+status:      done
+
+stdout (head):
+Running 14 candidates (range 1..30, already done 16, workers=6)
+
+stderr:
+workflow_report: unable to open database file
+
+=== Explanation ===
+The pre-fix external benchmark harness reused a deterministic path (<tmp>/na-bench-60/runs/<cid>/repo).
+When Batch 2 started 15s after Batch 1 timed out, Batch 2 re-initialized cand-18/repo (creating a new
+base commit SHA via wall-clock git commit) and ran run_id=144148c9 (BLOCKED / FAILED, review=58347ms,
+main unchanged at Batch 2's base SHA). Batch 1's lingering worker then read refs/heads/main from that
+same directory at wall_ms=145202 and compared Batch 2's base SHA against Batch 1's earlier base SHA,
+producing promoted=true / main_unchanged=false in results.json even though workflow_runner.py never
+entered RELEASE (_promote_target_safe is unreachable after REVIEW_REJECTED in scripts/na_core/release.py:88-92).
+The in-repo harness (evals/ai_review_benchmark/run_bench_60.py) now uses tempfile.mkdtemp() per run
+and reconciles promotion status against the SQLite ledger's promoted_sha field.

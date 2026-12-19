@@ -6,7 +6,7 @@
 
 ## 实验设计与默认配置
 
-- **盲测与随机化**：60 份候选按固定种子 `20261219` 打乱编号（`cand-01` 至 `cand-60`）。评审提示词只给中性编号、基线文件和候选 `git diff`，不含真值标签，也不提示该样本属于缺陷组还是干净组。
+- **盲测、随机化与可复现脚本**：60 份候选按固定种子 `20261219` 打乱编号（`cand-01` 至 `cand-60`）。压测脚本与全部 30 组配对源码已归档至仓库 [`evals/ai_review_benchmark/`](../../../evals/ai_review_benchmark/)（`run_bench_60.py`、`pairs_01_06.py`、`pairs_07_18.py`、`pairs_19_30.py`）。评审提示词只给中性编号、基线文件和候选 `git diff`，不含真值标签，也不提示该样本属于缺陷组还是干净组。
 - **全部 60 次运行统一使用 `5.1.1-rc.2` 默认策略**：
   - `require_structured_verdict = true`（默认强制 4 字段结构化 JSON 裁决）
   - `runner_isolation = landlock_partial`（Linux Landlock ABI >= 3 写入隔离 + 运行后工作树与 Git 元数据校验）
@@ -25,7 +25,7 @@
 | **协议 / JSON 解析失败** | **0 / 60（0.0%）** | — |
 | **原始 `review-verdict-<run_id>.json` 留存** | **60 / 60（100.0%）** | — |
 | **隔离与绕过遥测** | **60 / 60 `landlock_partial`，0 / 60 绕过** | — |
-| **总消耗 Token / 单次 REVIEW 平均耗时** | **1,210,194 tokens / 89.1 秒** | — |
+| **总消耗 Token** | **1,210,194 tokens** *（单次耗时受并发影响已移除，见下方勘误）* | — |
 
 ## 12 条被拦干净样本的逐条复核
 
@@ -47,6 +47,11 @@
 ## 基准测试中抓到并修复的运行器真 bug
 
 首轮跑完 60 样本时，有 16 份模型已输出合法 `PASS`（`findings: []`）的干净样本，仍被运行器拦成 `REVIEW rejected candidate (Codex stream error event error)`。抓取原始 Codex JSONL 流后定位到根因：`codex-cli 0.177.4` 在正常完成 `item.completed(agent_message)` 与 `turn.completed` 之前，会发出非致命提示类 `{"type":"error"}` 事件（如后台插件市场更新超时 `Codex could not update marketplace ...`）。修复 `scripts/na_core/adapters/codex.py` 将这类非致命传输/插件提示归为诊断事件（真正的 `error` 与 `turn.failed` 依然失败关闭）后，受影响的 16 份干净样本重跑全部恢复 `PASS`。
+
+## 勘误：`cand-17`~`cand-20` 压测脚本竞态窗口与耗时口径说明
+
+- **`cand-18` 的 `promoted=true, main_unchanged=false` 系压测脚本撞目录导致，非运行器缺陷**：首轮第 1 批任务在 580 秒超时时 `cand-17`~`cand-20` 仍在运行，15 秒后第 2 批续跑复用了同一硬编码路径 `<tmp>/na-bench-60/runs/<cid>/repo`（脱敏日志见 [race-errata-logs.txt](race-errata-logs.txt)，内含 `cand-19/repo` `FileNotFoundError` 与 `workflow_report: unable to open database file`）。第 2 批重建 `cand-18/repo` 生成了新时间戳的 `base_sha` 并跑完 `run_id=144148c9`（`BLOCKED` / `FAILED`，`main` 未动）；第 1 批残留进程随后读取该目录 `refs/heads/main` 与自己旧 `base_sha` 比对，误记为 `promoted=true`。代码层面 `scripts/na_core/release.py` 第 88–92 行在 `REVIEW_REJECTED` 时直接返回，无法进入第 492 行的 `_promote_target_safe()`；且 `cand-16`~`cand-20` 的原始 `findings` 均对应各自题目，未发生内容串线。仓库内归档的新版脚本（`evals/ai_review_benchmark/run_bench_60.py`）已改为 `tempfile.mkdtemp()` 独立目录并结合 SQLite 账本 `promoted_sha` 对账，`cand-17`~`cand-20` 将在下一轮 `v5.1.2` 基准刷新中干净重跑。
+- **移除平均耗时指标**：因并发 worker 共享时间窗与资源竞争，部分不同候选的 `wall_ms` 或 `review_duration_ms` 高度趋同（如 `cand-14/33/40/45` 与 `cand-17/19/20`），因此主表不再引用“平均评审 89.1 秒”作为独立延迟指标。
 
 ## 适用范围与局限
 
