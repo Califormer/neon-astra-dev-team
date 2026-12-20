@@ -1,4 +1,4 @@
-# Neon + Astra Dev Team 5.1.1
+# Neon + Astra Dev Team 5.1.2
 
 [English](README.md) | 简体中文
 
@@ -6,7 +6,7 @@
 [![PyPI](https://img.shields.io/pypi/v/neon-astra-dev-team?color=blue)](https://pypi.org/project/neon-astra-dev-team/)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](LICENSE)
-[![Release 5.1.1](https://img.shields.io/badge/Release-5.1.1-blue)](CHANGELOG.zh-CN.md)
+[![Release 5.1.2](https://img.shields.io/badge/Release-5.1.2-blue)](CHANGELOG.zh-CN.md)
 
 在独立的 Git worktree 中构建改动、对集成候选分支运行测试，并在本地合入前要求评审结论。SQLite 检查点支持查看进度，也能从中断处续跑。核心代码只依赖 Python 标准库，运行环境需要 POSIX、Python 3.11+、SQLite 3.35+ 和 Git。
 
@@ -14,7 +14,7 @@
 
 ## 当前状态（Status）
 
-- **`5.1.1` Stable 含义**：CLI 参数、TOML 配置、v5 formula 结构与 SQLite 账本 Schema（`5.0`）接口契约已冻结，并通过单元测试与门禁自测覆盖。
+- **`5.1.2` Stable 含义**：CLI 参数、TOML 配置、v5 formula 结构与 SQLite 账本 Schema（`5.0`）接口契约已冻结，并通过单元测试与门禁自测覆盖。
 - **适配器支持范围**：正式支持并经真实运行验证的适配器为 **Shell** 与 **Codex CLI**；Claude Code 与 Gemini CLI 维持**实验性（仅夹具测试，无真实联调）**。
 - **验证与采用边界**：多仓库真实 Codex 实测与 30 组（60 样本）合成基准（干净组拦截率 40%，后续将逐条 PoC 裁决；见[基准报告](docs/validation/ai-review-benchmark/summary.zh-CN.md)）均由单一维护者完成；独立第二宿主机洁净环境验证同样由同一维护者在另一台服务器上执行，目前尚无外部第三方用户的真实仓库反馈。
 
@@ -248,9 +248,9 @@ python3 -B -m unittest discover -s "$TOOLS/tests"
 发布打包脚本要求两个项目都处于干净的 Git 工作区。它会归档两个提交中的已跟踪文件、剔除字节码，并对解压出的每个文件逐一核验。默认生产包保留设计历史；`--oss` 开源包会剔除 `docs/history/`，并校验公开项目文件及两份 MIT 许可证是否齐全。打包脚本优先查找同级目录的 `tool-library`，其次查找 `~/neon-tools/tool-library`。请在核心仓库根目录执行：
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.1-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.2-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.1.1-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.1.2-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)
