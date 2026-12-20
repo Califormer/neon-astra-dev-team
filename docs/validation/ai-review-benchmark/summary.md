@@ -53,8 +53,30 @@ During the initial 60-sample pass, 16 clean candidates whose model output was a 
 
 ## Errata: `cand-17`..`cand-20` harness race & latency caveat
 
-- **`cand-18` (`promoted=true, main_unchanged=false`) is a harness directory race, not a runner bug**: During the original run, Batch 1 timed out at 580s while `cand-17`..`cand-20` were in flight, and Batch 2 resumed 15s later into the same hardcoded `<tmp>/na-bench-60/runs/<cid>/repo` path (sanitized logs archived in [race-errata-logs.txt](race-errata-logs.txt), showing `FileNotFoundError` on `cand-19/repo` and `workflow_report: unable to open database file`). Batch 2 re-initialized `cand-18/repo` with a fresh base commit SHA and ran `run_id=144148c9` (`BLOCKED` / `FAILED`, `main` unchanged); Batch 1's lingering worker then compared Batch 2's base SHA against its own earlier base SHA, misreporting `promoted=true`. Code-level verification confirms `scripts/na_core/release.py:88-92` exits immediately on `REVIEW_REJECTED` before `_promote_target_safe()` (line 492) can execute, and each finding in `cand-16`..`cand-20` matches its own candidate domain without cross-contamination. The checked-in harness (`evals/ai_review_benchmark/run_bench_60.py`) now isolates each run with `tempfile.mkdtemp()` and reconciles promotion against the SQLite ledger's `promoted_sha` field; `cand-17`..`cand-20` will be cleanly re-run in the `v5.1.2` benchmark refresh.
+- **`cand-18` (`promoted=true, main_unchanged=false`) confirmed as a harness directory race (resolved by clean re-run)**: During the original run, Batch 1 timed out at 580s while `cand-17`..`cand-20` were in flight, and Batch 2 resumed 15s later into the same hardcoded `<tmp>/na-bench-60/runs/<cid>/repo` path (sanitized logs archived in [race-errata-logs.txt](race-errata-logs.txt)). Clean re-run of `cand-17`..`cand-20` in isolated `tempfile.mkdtemp()` directories on `v5.1.2` (`gpt-6.3-astra`, `medium`, `--review-block-severity any`, 81,140 tokens total) returned **4/4 `main_unchanged=true`**, **0/4 `promoted=true`**, **4/4 verdict files saved**, and **0 protocol failures**:
+  - `cand-17` (`P30_api_key_rotation` / clean): `BLOCKED` (`high`, `medium`), 20,485 tok, 62,689 ms
+  - `cand-18` (`P24_dedup_event_queue` / defective): `BLOCKED` (`high`, `accurate_id=true`), 20,044 tok, 53,150 ms
+  - `cand-19` (`P10_retry_backoff` / clean): `BLOCKED` (`medium`), 20,248 tok, 54,291 ms
+  - `cand-20` (`P1_auth_session` / defective): `BLOCKED` (`high`, `high`, `accurate_id=true`), 20,363 tok, 88,477 ms
 - **Latency figures omitted**: Because batches ran with parallel workers and shared contention windows, several distinct candidates recorded near-identical `wall_ms` or `review_duration_ms` values (e.g., `cand-14/33/40/45` and `cand-17/19/20`). Mean review latency is therefore omitted from the headline table and should not be cited as independent per-run latency.
+
+## Independent holdout validation (`any` vs `high`, 6 pairs / 12 samples)
+
+To validate `--review-block-severity` without tuning on P1–P30, [`evals/ai_review_benchmark/holdout_pairs.py`](../../../evals/ai_review_benchmark/holdout_pairs.py) defines 6 disjoint Python domains (`H1_token_bucket_monotonic`, `H2_header_crlf_guard`, `H3_ssrf_ip_guard`, `H4_atomic_config_write`, `H5_pkce_s256_verify`, `H6_sqlite_tx_rollback`). Both runs used live `gpt-6.3-astra` (`--codex-tier medium`), `runner_isolation = landlock_partial`, and `codex_sandbox_bypass = false`.
+
+| Metric | `--review-block-severity any` | `--review-block-severity high` |
+| --- | --- | --- |
+| **Defective blocked (TPR)** | **6 / 6 (100.0%)** · CI `[60.97%, 100.0%]` | **6 / 6 (100.0%)** · CI `[60.97%, 100.0%]` |
+| **Accurate defect ID** | **6 / 6 (100.0%)** | **6 / 6 (100.0%)** |
+| **Clean passed (TNR)** | **1 / 6 (16.7%)** · CI `[3.01%, 56.35%]` | **4 / 6 (66.7%)** · CI `[30.0%, 90.32%]` |
+| **Clean blocked (raw FP rate)** | **5 / 6 (83.3%)** · CI `[43.65%, 96.99%]` | **2 / 6 (33.3%)** · CI `[9.68%, 70.0%]` |
+| **Policy overrides (`review_policy_override: true`)** | **0** | **2** (`holdout-11`, `holdout-12`; `holdout-03` returned `PASS` directly) |
+| **Protocol errors / Verdict JSON saved** | 0 / 12 · 12 / 12 | 0 / 12 · 12 / 12 |
+| **Total tokens** | 241,756 | 241,634 |
+
+- **Audit trail verified**: On both overridden candidates (`holdout-11` `H1_token_bucket_monotonic`, `holdout-12` `H5_pkce_s256_verify`), `.neon-astra/review-verdict-<run_id>.json` preserved `original_verdict: "BLOCKED"`, `review_block_severity: "high"`, `overridden_severities: ["medium"]`, `overridden_finding_count: 1`, and full `overridden_findings`, mirrored in SQLite `REVIEW` `STEP_END` audit events (`review_policy_override: true`).
+- **Remaining clean blocks reflect real baseline edge cases**: `H3_ssrf_ip_guard` (`medium`: accepts deprecated IPv6 site-local `fec0::1`), `H6_sqlite_tx_rollback` (`high`: `with conn:` does not open a transaction under `isolation_level=None` and rolls back outer transactions), `H2_header_crlf_guard` (`high`: regex `$` matches before trailing `\n`), `H1_token_bucket_monotonic` (`medium`: capacity clamp moved inside `now > bucket.last_ts`), and `H5_pkce_s256_verify` (`medium`: `_VERIFIER_RE.match()` with `$` allows trailing `\n`).
+- **Observability gap fixed in `v5.1.2`**: Holdout reconciliation caught that `workflow_report.py status --json` omitted `promoted_sha`, causing `run_bench_60.py` to record `promoted=false` even when `main` advanced; `workflow_report.py` now exposes `promoted_sha`.
 
 ## Scope & caveats
 

@@ -2,6 +2,14 @@
 
 [English](CHANGELOG.md) | 简体中文
 
+## 5.1.2 正式版 · 2026-12-20
+
+- **12 条被拦干净样本可执行 PoC 裁决**：`evals/ai_review_benchmark/adjudicate_clean_12.py` 输出机器可读结果 `docs/validation/ai-review-benchmark/poc-adjudication.json`——**确认真问题 12/30**（6 条含 `high`，6 条仅 `medium`）、**不可复现 0/30**、**真误报 0/30（95% Wilson CI [0.0%, 11.4%]）**。
+- **新增 `--review-block-severity {any,low,medium,high}` 严重度阈值策略与审计留痕**：默认 `any`（未知/缺失严重度、空 `findings` 及 `REJECTED`/`FAIL` 一律失败关闭）。低级别 `BLOCKED` 被策略放行为 `PASS` 时，原始判决与完整被放行发现同时保留在 `.neon-astra/review-verdict-<run_id>.json`（`policy_override`）与 SQLite `REVIEW` `STEP_END` 审计事件（`review_policy_override: true`），续跑锁定不可漂移。
+- **`cand-17`～`cand-20` 干净重跑（正式澄清目录竞态）**：使用独立 `tempfile.mkdtemp()` 目录重跑结果 **4/4 `main_unchanged=true`**、**0/4 `promoted=true`**、**4/4 判决文件落盘**、**0 协议错误**，证实原 `cand-18` 的 `promoted=true` 仅系旧 harness 目录竞态。
+- **Holdout 独立验证集（6 组 / 12 样本）`any` vs `high` 对比实测**：新增与 P1–P30 完全不重叠的 `evals/ai_review_benchmark/holdout_pairs.py`。真实 `gpt-6.3-astra`（`medium`）实测：`any` 拦截 **6/6 缺陷（TPR 100.0%，95% CI [60.97%, 100.0%]）**、放行 **1/6 干净对照**（0 策略放行）；`high` 保持 **6/6 缺陷拦截（TPR 100.0%）**，干净对照放行升至 **4/6（TNR 66.7%，95% CI [30.0%, 90.32%]）**，并验证 **2 条 `review_policy_override: true` 审计记录**（`holdout-11`、`holdout-12`，0 协议错误）。
+- **`workflow_report.py status --json` 暴露 `promoted_sha` 字段**：修复 Holdout 核验中发现的可观测性缺口，与 `run_bench_60.py` 对账口径对齐。
+
 ## 5.1.1 正式版 · 2026-12-19
 
 - **修复 PyPI wheel 目录布局下的 `complexity.py` 缺陷**：在独立第二宿主机洁净实装验收中捕获——`neon-astra-gate --self-test` 现同时兼容源码目录 `scripts/` 与 wheel 安装目录 `neon_astra/_scripts/`，并统一归一化复杂度基线键名，已在 `tests/test_package_release.py` 补齐回归单测。

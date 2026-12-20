@@ -1,4 +1,4 @@
-# Neon + Astra Dev Team 5.1.1
+# Neon + Astra Dev Team 5.1.2
 
 English | [简体中文](https://github.com/Califormer/neon-astra-dev-team/blob/main/README.zh-CN.md)
 
@@ -6,7 +6,7 @@ English | [简体中文](https://github.com/Califormer/neon-astra-dev-team/blob/
 [![PyPI](https://img.shields.io/pypi/v/neon-astra-dev-team?color=blue)](https://pypi.org/project/neon-astra-dev-team/)
 ![Python 3.11+](https://img.shields.io/badge/Python-3.11%2B-blue)
 [![License MIT](https://img.shields.io/badge/License-MIT-green)](https://github.com/Califormer/neon-astra-dev-team/blob/main/LICENSE)
-[![Release 5.1.1](https://img.shields.io/badge/Release-5.1.1-blue)](https://github.com/Califormer/neon-astra-dev-team/blob/main/CHANGELOG.md)
+[![Release 5.1.2](https://img.shields.io/badge/Release-5.1.2-blue)](https://github.com/Califormer/neon-astra-dev-team/blob/main/CHANGELOG.md)
 
 Build in isolated Git worktrees, test the integrated candidate and require a review verdict before local promotion. SQLite checkpoints let you inspect progress and resume interrupted runs. The core uses only the Python standard library. It requires POSIX, Python 3.11+, SQLite 3.35+ and Git.
 
@@ -14,7 +14,7 @@ Build in isolated Git worktrees, test the integrated candidate and require a rev
 
 ## Status
 
-- **What `5.1.1` Stable means**: CLI flags, TOML configuration, v5 formula schema, and SQLite ledger schema (`5.0`) are frozen and covered by automated tests and gate self-tests.
+- **What `5.1.2` Stable means**: CLI flags, TOML configuration, v5 formula schema, and SQLite ledger schema (`5.0`) are frozen and covered by automated tests and gate self-tests.
 - **Adapter support**: Officially supported and live-verified adapters are **Shell** and **Codex CLI**. Claude Code and Gemini CLI adapters remain **Experimental (fixture-only, unverified live)**.
 - **Current validation & adoption limits**: All live Codex multi-repo runs and the 30-pair (60-sample) synthetic benchmark (`40%` clean-group block rate under PoC audit; see [benchmark summary](https://github.com/Califormer/neon-astra-dev-team/blob/main/docs/validation/ai-review-benchmark/summary.md)) were run by a single maintainer. Clean-room PyPI and Bubblewrap verification was performed on a separate Linux host by the same maintainer; there are no independent third-party production user reports yet.
 
@@ -248,9 +248,9 @@ The default Promptfoo configuration uses the offline Python runner provider. The
 The release packager requires clean Git checkouts for both projects. It archives tracked files from both commits, omits bytecode and verifies every extracted payload file. The default production bundle retains design history. The OSS bundle excludes `docs/history/` and requires the public project files and both MIT licenses. The packager looks for an adjacent tool library first, then `~/neon-tools/tool-library`. Run from the core checkout.
 
 ```sh
-python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.1-prod-bundle.zip
+python3 -B scripts/package_release.py       # /tmp/neon-astra-dev-team-v5.1.2-prod-bundle.zip
 python3 -B scripts/package_release.py --oss
-BUNDLE=/tmp/neon-astra-dev-team-v5.1.1-oss.zip
+BUNDLE=/tmp/neon-astra-dev-team-v5.1.2-oss.zip
 VERIFY=$(mktemp -d)
 unzip -q "$BUNDLE" -d "$VERIFY"
 (cd "$VERIFY" && sha256sum -c SHA256SUMS)

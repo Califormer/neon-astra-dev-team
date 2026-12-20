@@ -46,6 +46,7 @@ def snapshot(args: argparse.Namespace, run_id: str, *, full: bool = False) -> di
     run = data["run"]
     return {
         **{key: run[key] for key in SUMMARY},
+        "promoted_sha": run["promoted_sha"],
         "audit_status": data["audit_status"],
         "usage": run["usage"],
         "checkpoints": [{k: row.get(k) for k in CHECKPOINT} for row in data["checkpoints"]],

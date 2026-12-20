@@ -2,6 +2,14 @@
 
 English | [简体中文](CHANGELOG.zh-CN.md)
 
+## 5.1.2 Stable · 2026-12-20
+
+- **Executable PoC adjudication of the 12 blocked clean controls**: `evals/ai_review_benchmark/adjudicate_clean_12.py` archived deterministic PoC results in `docs/validation/ai-review-benchmark/poc-adjudication.json`: **12/30 confirmed real issues** (6 `high`, 6 `medium`-only), **0/30 unreproducible findings**, **0/30 true false positives (95% Wilson CI [0.0%, 11.4%])**.
+- **Added `--review-block-severity {any,low,medium,high}` policy & audit trail**: Defaults to `any` (fail-closed on unknown/missing severities, empty `findings`, or `REJECTED`/`FAIL`). When a lower-severity `BLOCKED` verdict is overridden to `PASS`, the original verdict and full overridden findings are preserved in `.neon-astra/review-verdict-<run_id>.json` (`policy_override`) and SQLite `REVIEW` `STEP_END` audit events (`review_policy_override: true`). Locked against drift on resume.
+- **Clean re-run of `cand-17`..`cand-20` (race errata resolved)**: Re-running with isolated `tempfile.mkdtemp()` directories yielded **4/4 `main_unchanged=true`**, **0/4 `promoted=true`**, **4/4 verdict files saved**, and **0 protocol failures**, confirming the prior `cand-18` `promoted=true` record was strictly a harness directory race.
+- **Independent Holdout validation (6 pairs / 12 samples, `any` vs `high`)**: Added `evals/ai_review_benchmark/holdout_pairs.py` (domains disjoint from P1–P30). Live `gpt-6.3-astra` (`medium`) comparison: `any` blocked **6/6 defective (TPR 100.0%, 95% CI [60.97%, 100.0%])** and **5/6 clean** (1/6 passed, 0 overrides); `high` preserved **6/6 defective (TPR 100.0%)** while lifting clean pass rate to **4/6 (TNR 66.7%, 95% CI [30.0%, 90.32%])** with **2 verified `review_policy_override: true` overrides** (`holdout-11`, `holdout-12`; 0 protocol failures).
+- **Exposed `promoted_sha` in `workflow_report.py status --json`**: Closes the observability gap caught during holdout reconciliation so benchmark scripts can read the ledger's promotion commit directly.
+
 ## 5.1.1 Stable · 2026-12-19
 
 - **Fixed PyPI wheel layout bug in `complexity.py`**: Caught during clean-room second-host verification — `neon-astra-gate --self-test` now resolves both source-checkout `scripts/` and wheel-installed `neon_astra/_scripts/` layouts and normalizes complexity baseline keys consistently, backed by a regression test in `tests/test_package_release.py`.

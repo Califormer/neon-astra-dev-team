@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "neon-astra-dev-team"
-version = "5.1.1"
+version = "5.1.2"
 description = "POSIX Git worktree workflow orchestrator with SQLite WAL checkpoints, optional HMAC-chained audit logs, and structured AI review gates"
 readme = "README.md"
 requires-python = ">=3.11"

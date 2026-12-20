@@ -189,6 +189,7 @@ class TestStageThree(unittest.TestCase):
         done = self.workflow("--resume", rid)
         self.assertEqual(done["status"], "DONE")
         self.assertEqual(runner._git_ref_sha(self.repo, "main"), done["final_sha"])
+        self.assertEqual(self.snapshot(rid)["promoted_sha"], done["promoted_sha"])
         self.assertIn("DONE", self.report("pause", "--run-id", rid, expected=1))
         self.assertIn("DONE", self.report("take-over", "--run-id", rid, "--owner", "Ada", expected=1))
 

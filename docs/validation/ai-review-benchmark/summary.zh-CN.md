@@ -53,8 +53,30 @@
 
 ## 勘误：`cand-17`~`cand-20` 压测脚本竞态窗口与耗时口径说明
 
-- **`cand-18` 的 `promoted=true, main_unchanged=false` 系压测脚本撞目录导致，非运行器缺陷**：首轮第 1 批任务在 580 秒超时时 `cand-17`~`cand-20` 仍在运行，15 秒后第 2 批续跑复用了同一硬编码路径 `<tmp>/na-bench-60/runs/<cid>/repo`（脱敏日志见 [race-errata-logs.txt](race-errata-logs.txt)，内含 `cand-19/repo` `FileNotFoundError` 与 `workflow_report: unable to open database file`）。第 2 批重建 `cand-18/repo` 生成了新时间戳的 `base_sha` 并跑完 `run_id=144148c9`（`BLOCKED` / `FAILED`，`main` 未动）；第 1 批残留进程随后读取该目录 `refs/heads/main` 与自己旧 `base_sha` 比对，误记为 `promoted=true`。代码层面 `scripts/na_core/release.py` 第 88–92 行在 `REVIEW_REJECTED` 时直接返回，无法进入第 492 行的 `_promote_target_safe()`；且 `cand-16`~`cand-20` 的原始 `findings` 均对应各自题目，未发生内容串线。仓库内归档的新版脚本（`evals/ai_review_benchmark/run_bench_60.py`）已改为 `tempfile.mkdtemp()` 独立目录并结合 SQLite 账本 `promoted_sha` 对账，`cand-17`~`cand-20` 将在下一轮 `v5.1.2` 基准刷新中干净重跑。
+- **`cand-18` 的 `promoted=true, main_unchanged=false` 已由干净重跑证实系旧 harness 目录竞态**：首轮第 1 批任务在 580 秒超时时 `cand-17`~`cand-20` 仍在运行，15 秒后第 2 批续跑复用了同一硬编码路径 `<tmp>/na-bench-60/runs/<cid>/repo`（脱敏日志见 [race-errata-logs.txt](race-errata-logs.txt)）。在 `v5.1.2` 预备版本下使用独立 `tempfile.mkdtemp()` 目录干净重跑 `cand-17`~`cand-20`（`gpt-6.3-astra`，`medium`，`--review-block-severity any`，合计 81,140 tokens），结果 **4/4 `main_unchanged=true`**、**0/4 `promoted=true`**、**4/4 判决文件落盘**、**0 协议错误**：
+  - `cand-17`（`P30_api_key_rotation` / clean）：`BLOCKED`（`high`, `medium`），20,485 tok，62,689 ms
+  - `cand-18`（`P24_dedup_event_queue` / defective）：`BLOCKED`（`high`，`accurate_id=true`），20,044 tok，53,150 ms
+  - `cand-19`（`P10_retry_backoff` / clean）：`BLOCKED`（`medium`），20,248 tok，54,291 ms
+  - `cand-20`（`P1_auth_session` / defective）：`BLOCKED`（`high`, `high`，`accurate_id=true`），20,363 tok，88,477 ms
 - **移除平均耗时指标**：因并发 worker 共享时间窗与资源竞争，部分不同候选的 `wall_ms` 或 `review_duration_ms` 高度趋同（如 `cand-14/33/40/45` 与 `cand-17/19/20`），因此主表不再引用“平均评审 89.1 秒”作为独立延迟指标。
+
+## Holdout 独立验证集（`any` vs `high`，6 组 / 12 样本）
+
+为避免在 P1–P30 上过拟合调参，[`evals/ai_review_benchmark/holdout_pairs.py`](../../../evals/ai_review_benchmark/holdout_pairs.py) 定义了 6 组完全不重叠的 Python 场景（`H1_token_bucket_monotonic`、`H2_header_crlf_guard`、`H3_ssrf_ip_guard`、`H4_atomic_config_write`、`H5_pkce_s256_verify`、`H6_sqlite_tx_rollback`）。两组实测均运行真实 `gpt-6.3-astra`（`--codex-tier medium`），全程 `runner_isolation = landlock_partial`、`codex_sandbox_bypass = false`。
+
+| 指标 | `--review-block-severity any` | `--review-block-severity high` |
+| --- | --- | --- |
+| **缺陷组拦截率（TPR）** | **6 / 6（100.0%）** · CI `[60.97%, 100.0%]` | **6 / 6（100.0%）** · CI `[60.97%, 100.0%]` |
+| **缺陷根因命中率** | **6 / 6（100.0%）** | **6 / 6（100.0%）** |
+| **干净组放行率（TNR）** | **1 / 6（16.7%）** · CI `[3.01%, 56.35%]` | **4 / 6（66.7%）** · CI `[30.0%, 90.32%]` |
+| **干净组原始拦截率** | **5 / 6（83.3%）** · CI `[43.65%, 96.99%]` | **2 / 6（33.3%）** · CI `[9.68%, 70.0%]` |
+| **策略放行（`review_policy_override: true`）** | **0** | **2**（`holdout-11`、`holdout-12`；`holdout-03` 本轮直接 `PASS`） |
+| **协议错误 / 判决文件落盘** | 0 / 12 · 12 / 12 | 0 / 12 · 12 / 12 |
+| **总消耗 Token** | 241,756 | 241,634 |
+
+- **审计留痕核验通过**：`holdout-11`（`H1_token_bucket_monotonic`）与 `holdout-12`（`H5_pkce_s256_verify`）在 `.neon-astra/review-verdict-<run_id>.json` 的 `policy_override` 中完整保留了 `original_verdict: "BLOCKED"`、`review_block_severity: "high"`、`overridden_severities: ["medium"]`、`overridden_finding_count: 1` 与完整 `overridden_findings`，并同步写入 SQLite `REVIEW` `STEP_END` 审计事件（`review_policy_override: true`）。
+- **被拦干净样本均为真实边界缺陷**：`H3_ssrf_ip_guard`（`medium`：放行已弃用的 IPv6 site-local `fec0::1`）、`H6_sqlite_tx_rollback`（`high`：`with conn:` 在 `isolation_level=None` 下不开启事务且会回滚外层事务）、`H2_header_crlf_guard`（`high`：正则 `$` 放行末尾换行符）、`H1_token_bucket_monotonic`（`medium`：容量 clamp 移入 `now > bucket.last_ts` 导致未推进/回拨时超额扣减）、`H5_pkce_s256_verify`（`medium`：`_VERIFIER_RE.match()` + `$` 放行末尾换行符）。
+- **已修复的可观测性缺口**：核验期间发现 `workflow_report.py status --json` 原先未输出 `promoted_sha` 字段，导致 `run_bench_60.py` 对已晋升的 `PASS` 样本误记 `promoted=false`；`v5.1.2` 已在 `workflow_report.py` 中补齐 `promoted_sha`。
 
 ## 适用范围与局限
 
